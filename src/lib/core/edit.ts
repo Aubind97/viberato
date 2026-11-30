@@ -75,7 +75,7 @@ export class History {
 	/** `clone` defaults to structuredClone; pass a snapshot function for reactive proxies. */
 	constructor(
 		private score: Score,
-		private clone: <T>(v: T) => T = structuredClone
+		private clone: <T>(v: T) => T = (v) => structuredClone(v)
 	) {}
 
 	private snapshot(): Editable {

@@ -1,11 +1,11 @@
 import { audio, ensureAudio } from './audio.svelte';
-import { gridStep, removeNotes, snapTick, type Snap } from './core/edit';
+import { gridStep, removeNotes, snapTick, splitAt, type Snap } from './core/edit';
 import type { Frame } from './core/renderer';
 import { PART, type Score } from './core/score';
 import type { Engine } from './engine.svelte';
 import { PIANO_RANGE } from './instruments/piano';
 
-export type Tool = 'pan' | 'select' | 'pencil' | 'erase' | Brush;
+export type Tool = 'pan' | 'select' | 'pencil' | 'erase' | 'split' | Brush;
 export type Brush = 'left' | 'right' | 'ignore';
 
 const BRUSH_PART: Record<Brush, number> = { left: PART.left, right: PART.right, ignore: PART.ignore };
@@ -35,6 +35,7 @@ type Drag =
 	| { kind: 'marquee'; t0: number; p0: number; moved: boolean }
 	| { kind: 'erase'; moved: boolean }
 	| { kind: 'paint'; moved: boolean }
+	| { kind: 'split'; moved: boolean }
 	| {
 			kind: 'move' | 'resize';
 			anchor: number;
@@ -52,7 +53,7 @@ export function editorGestures(el: HTMLElement, ctx: EditorContext) {
 	let drag: Drag | null = null;
 	let pinch: { d0: number; sps0: number } | null = null;
 	const pointers = new Map<number, { x: number; y: number }>();
-	const state = { marquee: null as Frame['marquee'] };
+	const state = { marquee: null as Frame['marquee'], split: MIDDLE_C };
 
 	const view = () => ({ time: engine.clock.time(), secondsPerScreen: engine.secondsPerScreen });
 	const toTick = (y: number) => engine.prepared!.map.toTick(Math.max(0, r.timeAt(y, view())));
@@ -115,6 +116,21 @@ export function editorGestures(el: HTMLElement, ctx: EditorContext) {
 		if (changed) ctx.changed();
 	}
 
+	/** Moves the split line to the key under `x`: notes below it go left, the rest right (Ignore stays). */
+	function splitTo(x: number, force = false) {
+		const pitch = r.pitchAt(x, -1);
+		if (pitch === null || (pitch === state.split && !force)) return;
+		state.split = pitch;
+		const notes = ctx.doc().notes;
+		const scope = selection.size ? [...selection] : notes.map((_, i) => i);
+		splitAt(
+			ctx.doc(),
+			scope.filter((i) => notes[i].part !== PART.ignore),
+			pitch
+		);
+		ctx.changed();
+	}
+
 	function eraseAt(x: number, y: number) {
 		const n = r.noteAt(x, y, view());
 		if (!n) return;
@@ -147,6 +163,11 @@ export function editorGestures(el: HTMLElement, ctx: EditorContext) {
 			ctx.checkpoint();
 			drag = { kind: 'paint', moved: false };
 			return paintAt(p.x, p.y, tool as Brush);
+		}
+		if (tool === 'split') {
+			ctx.checkpoint();
+			drag = { kind: 'split', moved: false };
+			return splitTo(p.x, true);
 		}
 		if (tool === 'erase') {
 			ctx.checkpoint();
@@ -212,6 +233,7 @@ export function editorGestures(el: HTMLElement, ctx: EditorContext) {
 		if (!drag) return;
 		if (drag.kind === 'erase') return eraseAt(p.x, p.y);
 		if (drag.kind === 'paint') return paintAt(p.x, p.y, ctx.tool() as Brush);
+		if (drag.kind === 'split') return splitTo(p.x);
 		if (drag.kind === 'scrub') {
 			if (!drag.moved && Math.abs(p.y - drag.y) < TAP_MOVE) return;
 			drag.moved = true;

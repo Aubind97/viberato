@@ -24,7 +24,12 @@ export default defineConfig(({ command, isPreview }) => ({
 		tailwindcss(),
 		sveltekit({
 			adapter: adapter({ fallback: '404.html' }),
-			paths: { base: command === 'build' || isPreview ? '/viberato' : '' }
+			// GitHub Pages serves under /viberato; the self-hosted image builds with BASE_PATH=''.
+			paths: {
+				base:
+					(process.env.BASE_PATH as '' | `/${string}` | undefined) ??
+					(command === 'build' || isPreview ? '/viberato' : '')
+			}
 		}),
 		// WebMIDI and the sample cache need a secure context on the tablet over LAN.
 		command === 'serve' && !process.env.VITEST && basicSsl()

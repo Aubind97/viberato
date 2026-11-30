@@ -1,6 +1,7 @@
 import type { Mode, Sensitivity, WrongNotes } from './core/practice';
 import { PART } from './core/score';
 import { db } from './db';
+import { watch } from './log';
 import type { ThemeChoice } from './theme';
 
 /** Library-wide preferences: exported with the library. */
@@ -45,11 +46,11 @@ export async function loadPrefs() {
 export function persistPrefs() {
 	$effect(() => {
 		const value = $state.snapshot(prefs);
-		void db.settings.put({ key: 'prefs', value });
+		void watch('Saving settings', db.settings.put({ key: 'prefs', value }));
 	});
 	$effect(() => {
 		const value = $state.snapshot(localPrefs);
-		void db.settings.put({ key: 'local', value });
+		void watch('Saving device settings', db.settings.put({ key: 'local', value }));
 	});
 }
 

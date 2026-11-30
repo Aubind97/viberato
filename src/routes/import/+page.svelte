@@ -14,6 +14,7 @@
 	import { t } from '#lib/i18n.ts';
 	import { importQueue } from '#lib/import.svelte.ts';
 	import { inControl } from '#lib/keys.ts';
+	import { log, reportError, watch } from '#lib/log.ts';
 	import { brushOptions, toolOptions } from '#lib/options.ts';
 	import { toast } from '#lib/toasts.svelte.ts';
 	import { onMount } from 'svelte';
@@ -57,6 +58,10 @@
 				selectionChanged: () => {},
 				paintOnly: true
 			});
+			const g = gestures;
+			engine.decorate = (f) => {
+				f.split = tool === 'split' ? g.state.split : null;
+			};
 		});
 		return () => {
 			gestures?.destroy();
@@ -68,9 +73,15 @@
 		if (!score) return;
 		saving = true;
 		const s = $state.snapshot(score) as Score;
-		await saveScore(s, false);
+		try {
+			await watch('Saving an import', saveScore(s, false));
+		} catch (e) {
+			return reportError('Saving an import', e);
+		} finally {
+			saving = false;
+		}
+		log('info', `Imported "${s.title}" (${s.notes.length} notes)`);
 		toast(t('library.imported', { title: s.title }), 'success');
-		saving = false;
 		importQueue.next();
 		if (importQueue.items.length) {
 			index++;

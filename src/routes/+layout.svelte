@@ -9,6 +9,9 @@
 	import { t } from '#lib/i18n.ts';
 	import { seedSample } from '#lib/import.svelte.ts';
 	import { enableMidi } from '#lib/inputs/midi.svelte.ts';
+	import { captureErrors, describe, log, logDiagnostics, reportError } from '#lib/log.ts';
+	import { db } from '#lib/db.ts';
+	import { startSync } from '#lib/sync.svelte.ts';
 	import { SAMPLE_FILE } from '#lib/sample.ts';
 	import { loadPrefs, persistPrefs, prefs } from '#lib/prefs.svelte.ts';
 	import { applyTheme } from '#lib/theme.ts';
@@ -26,11 +29,18 @@
 	];
 
 	onMount(() => {
-		loadPrefs().then(() => (ready = true));
-		void seedSample(asset(SAMPLE_FILE));
+		captureErrors();
+		void logDiagnostics(() => db.open());
+		loadPrefs()
+			.catch((e) => reportError('Loading settings', e))
+			.finally(() => (ready = true));
+		void startSync();
+		seedSample(asset(SAMPLE_FILE)).catch((e) => reportError('Adding the sample piece', e));
 		void enableMidi();
 		if ('serviceWorker' in navigator && !import.meta.env.DEV)
-			void navigator.serviceWorker.register(resolve('/') + 'sw.js');
+			navigator.serviceWorker
+				.register(resolve('/') + 'sw.js')
+				.catch((e) => log('warn', `Service worker: ${describe(e)}`));
 		const system = matchMedia('(prefers-color-scheme: dark)');
 		const follow = () => prefs.theme === 'system' && applyTheme('system');
 		system.addEventListener('change', follow);

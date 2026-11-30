@@ -36,6 +36,13 @@ db.version(1).stores({
 	progress: 'scoreId, openedAt'
 });
 
+/** Deletes the whole database and the saved theme (the log is kept), then restarts the app. */
+export async function wipeLocalData(): Promise<void> {
+	await db.delete();
+	localStorage.removeItem('viberato:theme');
+	location.reload();
+}
+
 export async function saveScore(score: Score, touch = true): Promise<void> {
 	const { notes, controls, ...meta } = score;
 	if (touch) meta.updatedAt = Date.now();

@@ -29,11 +29,7 @@ export const en = {
 		difficulty: 'Difficulty',
 		tracks: 'Tracks',
 		sections: 'Sections',
-		noSections: 'No sections. Create them from the practice timeline or the editor.',
-		autoSplit: 'Hands split automatically',
-		splitAt: 'Split at',
-		splitLower: 'Move the split down',
-		splitHigher: 'Move the split up'
+		noSections: 'No sections. Create them from the practice timeline or the editor.'
 	},
 	part: { 0: 'Ignore', 1: 'Left', 2: 'Right' },
 	parts: { left: 'Left hand', right: 'Right hand', both: 'Both hands' },
@@ -129,7 +125,27 @@ export const en = {
 		importApply: 'Import',
 		importDone: 'Library imported',
 		importFailed: 'Import failed: {error}',
-		exported: 'Library exported'
+		exported: 'Library exported',
+		viewLogs: 'View logs',
+		wipe: 'Delete local data',
+		wipeConfirm:
+			'This deletes every piece, setting and calibration on this device. Export your library first if you want to keep it.',
+		wipeApply: 'Delete everything'
+	},
+	sync: {
+		title: 'Shared library',
+		synced: 'Synced at {time}',
+		waiting: 'Connecting…',
+		offline: 'Server not reachable, changes are kept on this device',
+		failed: 'Shared library not reachable. Changes stay on this device until it is back.'
+	},
+	logs: {
+		title: 'Logs',
+		copy: 'Copy',
+		copied: 'Logs copied',
+		clear: 'Clear',
+		empty: 'Nothing logged yet.',
+		failed: 'Something went wrong: {error}. See Settings → View logs.'
 	},
 	editor: {
 		title: 'Editor',
@@ -144,7 +160,8 @@ export const en = {
 			erase: 'Erase',
 			left: 'Left',
 			right: 'Right',
-			ignore: 'Ignore'
+			ignore: 'Ignore',
+			split: 'Split'
 		},
 		paint: 'Paint hands',
 		snap: 'Snap',
@@ -152,7 +169,6 @@ export const en = {
 		quantize: 'Quantize',
 		quantizeLength: 'Also lengths',
 		velocity: 'Velocity',
-		splitAt: 'Split at key',
 		delete: 'Delete',
 		selectAll: 'Select all',
 		clear: 'Clear selection',

@@ -25,7 +25,6 @@ export const toolOptions = opts<Tool>(['pan', 'select', 'pencil', 'erase'], 'edi
 	...o,
 	icon: TOOL_ICONS[o.value as keyof typeof TOOL_ICONS]
 }));
-export const brushOptions = opts<Brush>(['left', 'right', 'ignore'], 'editor.tools').map((o) => ({
-	...o,
-	icon: 'brush' as const
-}));
+export const brushOptions = opts<Brush | 'split'>(['left', 'right', 'ignore', 'split'], 'editor.tools').map(
+	(o) => ({ ...o, icon: o.value === 'split' ? ('split' as const) : ('brush' as const) })
+);

@@ -1,16 +1,12 @@
 <script lang="ts">
-	import { PART, type Score } from '#lib/core/score.ts';
+	import type { Score } from '#lib/core/score.ts';
 	import { t } from '#lib/i18n.ts';
 	import { partOptions } from '#lib/options.ts';
-	import { PIANO_RANGE, noteName } from '#lib/instruments/piano.ts';
 	import Icon from './Icon.svelte';
 	import Segmented from './Segmented.svelte';
 
 	/** Metadata, tracks → hands and sections of a score. Mutates `score`, then calls `onchange`. */
 	let { score, onchange }: { score: Score; onchange: () => void } = $props();
-
-	// Split keys the user picked per track (none = the import's automatic guess).
-	let splitKeys = $state<Record<number, number>>({});
 
 	function trackPart(i: number): string {
 		const parts = new Set(score.notes.filter((n) => n.track === i).map((n) => n.part));
@@ -19,14 +15,7 @@
 
 	function setTrackPart(i: number, part: string) {
 		if (part === 'mixed') return;
-		delete splitKeys[i];
 		for (const n of score.notes) if (n.track === i) n.part = Number(part);
-		onchange();
-	}
-
-	function split(i: number, key: number) {
-		splitKeys[i] = Math.min(PIANO_RANGE[1], Math.max(PIANO_RANGE[0], key));
-		for (const n of score.notes) if (n.track === i) n.part = n.pitch < splitKeys[i] ? PART.left : PART.right;
 		onchange();
 	}
 </script>
@@ -83,24 +72,6 @@
 					options={partOptions}
 					bind:value={() => part, (v) => setTrackPart(i, v)}
 				/>
-				{#if part === 'mixed' || splitKeys[i] !== undefined}
-					<div class="flex items-center gap-2">
-						<span class="flex-1 text-xs text-muted">
-							{splitKeys[i] === undefined ? t('piece.autoSplit') : t('piece.splitAt')}
-						</span>
-						<button
-							class="icon-btn size-8"
-							onclick={() => split(i, (splitKeys[i] ?? 60) - 1)}
-							aria-label={t('piece.splitLower')}>−</button
-						>
-						<span class="w-10 text-center font-mono text-sm">{noteName(splitKeys[i] ?? 60)}</span>
-						<button
-							class="icon-btn size-8"
-							onclick={() => split(i, (splitKeys[i] ?? 60) + 1)}
-							aria-label={t('piece.splitHigher')}>+</button
-						>
-					</div>
-				{/if}
 			</li>
 		{/each}
 	</ul>
