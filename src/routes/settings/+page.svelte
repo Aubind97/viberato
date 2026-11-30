@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import Icon from '#lib/components/Icon.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import Range from '#lib/components/Range.svelte';
@@ -14,6 +15,8 @@
 		timelineOptions,
 		wrongNotesOptions
 	} from '#lib/options.ts';
+	import { wipeLocalData } from '#lib/db.ts';
+	import { log, reportError, watch } from '#lib/log.ts';
 	import { prefs } from '#lib/prefs.svelte.ts';
 	import { toast } from '#lib/toasts.svelte.ts';
 
@@ -21,6 +24,19 @@
 	let replaceInput: HTMLInputElement;
 	let preview = $state<{ plan: MergePlan; settings?: Record<string, unknown> } | null>(null);
 	let replaceText = $state<string | null>(null);
+	let wiping = $state(false);
+	let confirmWipe = $state(false);
+
+	async function wipe() {
+		wiping = true;
+		log('warn', 'Deleting local data');
+		try {
+			await watch('Deleting local data', wipeLocalData());
+		} catch (e) {
+			reportError('Deleting local data', e);
+			wiping = false;
+		}
+	}
 
 	async function readFile(input: HTMLInputElement) {
 		const file = input.files?.[0];
@@ -125,6 +141,10 @@
 		<button class="pill text-danger hover:bg-danger/10" onclick={() => replaceInput.click()}
 			>{t('settings.replaceLibrary')}</button
 		>
+		<a class="pill-ghost" href={resolve('/logs')}>{t('settings.viewLogs')}</a>
+		<button class="pill text-danger hover:bg-danger/10" onclick={() => (confirmWipe = true)}
+			><Icon name="trash" size={16} />{t('settings.wipe')}</button
+		>
 		<input bind:this={importInput} type="file" accept=".json,application/json" hidden onchange={onImport} />
 		<input
 			bind:this={replaceInput}
@@ -160,5 +180,15 @@
 	{#snippet actions()}
 		<button class="pill-ghost" onclick={() => (replaceText = null)}>{t('common.cancel')}</button>
 		<button class="pill bg-danger text-white" onclick={confirmReplace}>{t('common.confirm')}</button>
+	{/snippet}
+</Modal>
+
+<Modal bind:open={confirmWipe} title={t('settings.wipe')}>
+	<p class="text-muted">{t('settings.wipeConfirm')}</p>
+	{#snippet actions()}
+		<button class="pill-ghost" onclick={() => (confirmWipe = false)}>{t('common.cancel')}</button>
+		<button class="pill bg-danger text-white" onclick={wipe} disabled={wiping}
+			>{t('settings.wipeApply')}</button
+		>
 	{/snippet}
 </Modal>

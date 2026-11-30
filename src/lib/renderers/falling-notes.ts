@@ -1,10 +1,10 @@
-import { Application, Container, Graphics, NineSliceSprite, Sprite, Texture } from 'pixi.js';
+import { Application, Container, Graphics, NineSliceSprite, Sprite, Text, Texture } from 'pixi.js';
 import { lowerBound, type PlayNote, type Prepared } from '#lib/core/prepare.ts';
 import type { Frame, KeyState, Renderer } from '#lib/core/renderer.ts';
 
 type View = Pick<Frame, 'time' | 'secondsPerScreen'>;
 import { PART } from '#lib/core/score.ts';
-import { BLACK_HEIGHT, keyLayout, type KeyRect } from '#lib/instruments/piano.ts';
+import { BLACK_HEIGHT, keyLayout, noteName, type KeyRect } from '#lib/instruments/piano.ts';
 import { readRenderColors, type RenderColors } from '#lib/theme.ts';
 
 const KEYBOARD_RATIO = 5.5; // white key height / width
@@ -65,6 +65,12 @@ export class FallingNotesRenderer implements Renderer {
 	private lines!: Pool<Sprite>;
 	private notes!: Pool<NineSliceSprite>;
 	private overlay!: Pool<Sprite>;
+	private splitHandle = new Container();
+	private splitPill!: NineSliceSprite;
+	private splitLabel = new Text({
+		text: '',
+		style: { fontFamily: 'system-ui, sans-serif', fontSize: 13, fontWeight: '700', fill: 0xffffff }
+	});
 	private observer?: ResizeObserver;
 	private dirtyLayout = true;
 	stats = { visibleNotes: 0, pool: 0 };
@@ -93,7 +99,7 @@ export class FallingNotesRenderer implements Renderer {
 		this.app.ticker.stop();
 		el.append(this.app.canvas);
 		this.app.canvas.style.display = 'block';
-		this.app.stage.addChild(this.bg, this.notesLayer, this.fg, this.keyboard);
+		this.app.stage.addChild(this.bg, this.notesLayer, this.fg, this.splitHandle, this.keyboard);
 		// White fill with a grey inner edge: once tinted, every note gets an edge darker than its own colour.
 		const rounded = new Graphics()
 			.roundRect(0, 0, RADIUS * 4, RADIUS * 4, RADIUS)
@@ -114,6 +120,15 @@ export class FallingNotesRenderer implements Renderer {
 				})
 		);
 		this.overlay = new Pool(this.fg, white);
+		this.splitPill = new NineSliceSprite({
+			texture: this.noteTexture,
+			leftWidth: RADIUS,
+			rightWidth: RADIUS,
+			topHeight: RADIUS,
+			bottomHeight: RADIUS
+		});
+		this.splitHandle.addChild(this.splitPill, this.splitLabel);
+		this.splitHandle.visible = false;
 		this.retheme();
 		this.observer = new ResizeObserver(() => {
 			this.app.renderer.resize(el.clientWidth, el.clientHeight);
@@ -348,6 +363,23 @@ export class FallingNotesRenderer implements Renderer {
 					alpha: 0.12
 				});
 			}
+		}
+		const split = f.split == null ? undefined : this.keyByPitch[f.split];
+		this.splitHandle.visible = !!split;
+		if (split) {
+			const line = this.overlay.next();
+			Object.assign(line, { x: split.x - 1, y: 0, width: 2, height: this.hitY, tint: c.hitline, alpha: 1 });
+			const label = `L · ${noteName(split.pitch)} · R`;
+			if (this.splitLabel.text !== label) this.splitLabel.text = label;
+			const w = this.splitLabel.width + 20;
+			const h = 28;
+			Object.assign(this.splitPill, { width: w, height: h, tint: c.hitline });
+			this.splitLabel.tint = c['roll-bg'];
+			this.splitLabel.position.set(10, (h - this.splitLabel.height) / 2);
+			this.splitHandle.position.set(
+				Math.min(width - w - 4, Math.max(4, split.x - w / 2)),
+				Math.round(this.hitY * 0.35)
+			);
 		}
 		this.overlay.hideRest();
 

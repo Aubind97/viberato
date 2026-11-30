@@ -16,7 +16,6 @@
 		setSignatureAt,
 		setTempoAt,
 		snapTick,
-		splitAt,
 		type Snap
 	} from '#lib/core/edit.ts';
 	import { PART, type Score } from '#lib/core/score.ts';
@@ -25,7 +24,6 @@
 	import { editorGestures, type Tool } from '#lib/editor-gestures.ts';
 	import { Engine } from '#lib/engine.svelte.ts';
 	import { t, type TKey } from '#lib/i18n.ts';
-	import { PIANO_RANGE, noteName } from '#lib/instruments/piano.ts';
 	import { inControl } from '#lib/keys.ts';
 	import { brushOptions, snapOptions, toolOptions } from '#lib/options.ts';
 	import { onMount } from 'svelte';
@@ -46,7 +44,6 @@
 	let selCount = $state(0);
 	let saving = $state(false);
 	let quantizeLengths = $state(false);
-	let splitPitch = $state(60);
 	let velocity = $state(80);
 	let bpm = $state(120);
 	let sigNum = $state(4);
@@ -146,6 +143,7 @@
 			engine.decorate = (f) => {
 				f.selection = selection;
 				f.marquee = g.state.marquee;
+				f.split = tool === 'split' ? g.state.split : null;
 				if (snap !== 'bar' && snap !== 'off' && engine.prepared && doc) {
 					const map = engine.prepared.map;
 					const step = gridStep(doc, snap);
@@ -278,26 +276,6 @@
 						{t(`part.${part}` as TKey)}
 					</button>
 				{/each}
-			</div>
-			<div class="flex items-center gap-2">
-				<button
-					class="pill-outline h-9 flex-1 text-xs"
-					disabled={!selCount}
-					onclick={() => edit((s) => splitAt(s, selection, splitPitch))}
-				>
-					{t('editor.splitAt')}
-				</button>
-				<button
-					class="icon-btn size-9"
-					onclick={() => (splitPitch = Math.max(PIANO_RANGE[0], splitPitch - 1))}
-					aria-label={t('piece.splitLower')}>−</button
-				>
-				<span class="w-10 text-center font-mono text-sm">{noteName(splitPitch)}</span>
-				<button
-					class="icon-btn size-9"
-					onclick={() => (splitPitch = Math.min(PIANO_RANGE[1], splitPitch + 1))}
-					aria-label={t('piece.splitHigher')}>+</button
-				>
 			</div>
 			<Range
 				label={t('editor.velocity')}

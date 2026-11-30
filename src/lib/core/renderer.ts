@@ -15,6 +15,7 @@ export interface Frame {
 	selection?: ReadonlySet<number>; // note indices (editor)
 	marquee?: { t0: number; t1: number; p0: number; p1: number } | null;
 	grid?: number[]; // extra grid lines in seconds (editor snap)
+	split?: number | null; // hand split line: notes below this pitch are left hand (editor)
 }
 
 export interface Renderer {
