@@ -1,0 +1,9 @@
+node_modules
+build
+.svelte-kit
+.git
+.github
+Dockerfile
+*.md
+src/lib/core/fixtures
+**/*.test.ts

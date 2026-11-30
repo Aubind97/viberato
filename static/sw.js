@@ -30,7 +30,12 @@ self.addEventListener('fetch', (e) => {
 		return;
 	}
 
-	if (e.request.method !== 'GET' || url.origin !== scope.origin) return;
+	if (
+		e.request.method !== 'GET' ||
+		url.origin !== scope.origin ||
+		url.pathname.startsWith(`${scope.pathname}api/`)
+	)
+		return;
 
 	e.respondWith(
 		(async () => {

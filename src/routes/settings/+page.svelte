@@ -18,6 +18,7 @@
 	import { wipeLocalData } from '#lib/db.ts';
 	import { log, reportError, watch } from '#lib/log.ts';
 	import { prefs } from '#lib/prefs.svelte.ts';
+	import { sync } from '#lib/sync.svelte.ts';
 	import { toast } from '#lib/toasts.svelte.ts';
 
 	let importInput: HTMLInputElement;
@@ -128,6 +129,19 @@
 	</div>
 
 	<p class="mt-8 mb-2 label">{t('settings.data')}</p>
+	{#if sync.enabled}
+		<div class="mb-2 flex items-center gap-3 card p-4">
+			<span class="size-2.5 rounded-full {sync.failing ? 'bg-danger' : 'bg-success'}"></span>
+			<span class="font-semibold">{t('sync.title')}</span>
+			<span class="text-sm text-muted">
+				{sync.failing
+					? t('sync.offline')
+					: sync.lastSync
+						? t('sync.synced', { time: new Date(sync.lastSync).toLocaleTimeString() })
+						: t('sync.waiting')}
+			</span>
+		</div>
+	{/if}
 	<div class="flex flex-wrap gap-2 card p-4">
 		<button
 			class="pill-accent"

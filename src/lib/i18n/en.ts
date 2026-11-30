@@ -132,6 +132,13 @@ export const en = {
 			'This deletes every piece, setting and calibration on this device. Export your library first if you want to keep it.',
 		wipeApply: 'Delete everything'
 	},
+	sync: {
+		title: 'Shared library',
+		synced: 'Synced at {time}',
+		waiting: 'Connecting…',
+		offline: 'Server not reachable, changes are kept on this device',
+		failed: 'Shared library not reachable. Changes stay on this device until it is back.'
+	},
 	logs: {
 		title: 'Logs',
 		copy: 'Copy',

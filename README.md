@@ -4,12 +4,43 @@ Learn piano from MIDI files. Local-first PWA, no account, built for an Android t
 
 **Live app:** https://aubind97.github.io/viberato/
 
+## Self-host (shared library)
+
+The Docker image serves the same app plus a tiny API that keeps the library in SQLite, so every device that
+opens it shares the same pieces (no accounts: put it behind a VPN). Settings, calibration and practice progress
+stay per device. On GitHub Pages there is no API, and the app stays purely local.
+
+```sh
+docker run -d --name viberato -p 3000:3000 -v viberato-data:/data --restart unless-stopped ghcr.io/aubind97/viberato
+```
+
+Or with compose:
+
+```yaml
+services:
+  viberato:
+    image: ghcr.io/aubind97/viberato:latest
+    ports: ['3000:3000']
+    volumes: ['viberato-data:/data']
+    restart: unless-stopped
+volumes:
+  viberato-data:
+```
+
+Serve it over HTTPS (WebMIDI and offline mode need a secure context), e.g. `tailscale serve 3000` or a reverse
+proxy. Back up by copying `/data/viberato.db`, or use Settings → Export library. Devices sync every 10 s
+while open; the last edit of a piece wins.
+
+Build it yourself with `docker build -t viberato .` The image is published on every push to `main`
+(`.github/workflows/docker.yml`).
+
 ## Develop
 
 ```sh
 bun install
 bun run dev      # https on the LAN (self-signed): open https://<your-ip>:5173 on the tablet
 bun run test     # core unit tests (vitest via Vite+)
+bun run test:server  # self-hosted API tests (bun test)
 bun run check    # svelte-check + vp check (oxlint, oxfmt, types)
 bun run fix      # format + autofix lint
 bun run build    # static site in build/ (base path /viberato)
@@ -25,6 +56,7 @@ tablet's USB port free for the keyboard. In development, a perf overlay shows fp
 - `src/lib/engine.svelte.ts`: the single rAF loop: clock → practice rules → audio scheduling → renderer.
 - `src/lib/renderers/falling-notes.ts`: PixiJS renderer (practice and editor piano roll).
 - `src/lib/inputs/`, `src/lib/audio.svelte.ts`: webmidi.js devices, smplr piano.
+- `src/lib/sync.svelte.ts`, `server/index.ts`: optional shared library (self-hosted only).
 - `src/lib/i18n/en.ts`: every UI string. `src/app.css`: every colour, as theme tokens.
 
 Deploys to GitHub Pages on push to `main` (`.github/workflows/deploy.yml`).

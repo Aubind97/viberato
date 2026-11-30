@@ -11,6 +11,7 @@
 	import { enableMidi } from '#lib/inputs/midi.svelte.ts';
 	import { captureErrors, describe, log, logDiagnostics, reportError } from '#lib/log.ts';
 	import { db } from '#lib/db.ts';
+	import { startSync } from '#lib/sync.svelte.ts';
 	import { SAMPLE_FILE } from '#lib/sample.ts';
 	import { loadPrefs, persistPrefs, prefs } from '#lib/prefs.svelte.ts';
 	import { applyTheme } from '#lib/theme.ts';
@@ -33,6 +34,7 @@
 		loadPrefs()
 			.catch((e) => reportError('Loading settings', e))
 			.finally(() => (ready = true));
+		void startSync();
 		seedSample(asset(SAMPLE_FILE)).catch((e) => reportError('Adding the sample piece', e));
 		void enableMidi();
 		if ('serviceWorker' in navigator && !import.meta.env.DEV)

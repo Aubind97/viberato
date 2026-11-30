@@ -1,8 +1,8 @@
 {
 	"extends": "$app/tsconfig",
-	"include": ["src", "*.ts"],
+	"include": ["src", "server", "*.ts"],
 	"compilerOptions": {
 		"strict": true,
-		"types": ["$app/types", "node"]
+		"types": ["$app/types", "node", "bun"]
 	}
 }
