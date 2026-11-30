@@ -1,0 +1,44 @@
+{
+	"name": "viberato",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"imports": {
+		"#lib/*": "./src/lib/*"
+	},
+	"scripts": {
+		"dev": "vp dev --host",
+		"build": "vp build",
+		"preview": "vp preview --host",
+		"prepare": "svelte-kit sync || echo ''",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && vp check",
+		"fix": "vp check --fix",
+		"test": "vp test run"
+	},
+	"dependencies": {
+		"@tonejs/midi": "^2.0.28",
+		"bits-ui": "^2.22.0",
+		"dexie": "^4.4.7",
+		"pixi.js": "^8.23.0",
+		"smplr": "^1.2.1",
+		"webmidi": "^3.3.1"
+	},
+	"devDependencies": {
+		"@sveltejs/adapter-static": "^4.0.1",
+		"@sveltejs/kit": "^3.4.1",
+		"@sveltejs/vite-plugin-svelte": "^7.3.2",
+		"@tailwindcss/vite": "^4.3.5",
+		"@types/node": "^26.6.11",
+		"@vitejs/plugin-basic-ssl": "^2.3.0",
+		"svelte": "^5.59.2",
+		"svelte-check": "^4.7.8",
+		"tailwindcss": "^4.3.5",
+		"typescript": "^6",
+		"vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+		"vite-plus": "1.8.0"
+	},
+	"overrides": {
+		"vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
+	},
+	"packageManager": "bun@1.4.5"
+}

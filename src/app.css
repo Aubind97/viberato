@@ -1,0 +1,134 @@
+@import 'tailwindcss';
+
+/* Every colour lives here. A new theme = one [data-theme] block overriding these tokens. */
+:root {
+	color-scheme: light;
+	--bg: #f7f4ee;
+	--sidebar: #efebe2;
+	--surface: #ffffff;
+	--surface-2: #efebe2;
+	--ink: #15130e;
+	--muted: #6d695f;
+	--border: #e5e0d5;
+	--accent: #ffe01b;
+	--accent-ink: #15130e;
+	--inverse: #15130e;
+	--inverse-ink: #f7f4ee;
+	--success: #1f9d55;
+	--warning: #e08a00;
+	--danger: #d6363f;
+	--badge-l: 0.86;
+	--badge-c: 0.11;
+
+	--roll-bg: #f7f4ee;
+	--note-left: #15130e;
+	--note-right: #ffe01b;
+	--note-ignore: #c9c3b6;
+	--key-white: #ffffff;
+	--key-black: #15130e;
+	--key-edge: #d9d3c6;
+	--key-pressed: #7fcf9c;
+	--hit: #1f9d55;
+	--miss: #d6363f;
+	--line-bar: #ddd7ca;
+	--line-beat: #ece7dd;
+	--line-octave: #e7e1d5;
+	--hitline: #15130e;
+	--loop: #15130e;
+	--pedal: #b9b2a3;
+	--selection: #3a6ff0;
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--bg: #14120d;
+	--sidebar: #1b1913;
+	--surface: #221f18;
+	--surface-2: #2b2820;
+	--ink: #f5f1e8;
+	--muted: #a39e92;
+	--border: #353128;
+	--inverse: #f5f1e8;
+	--inverse-ink: #14120d;
+	--badge-l: 0.42;
+	--badge-c: 0.09;
+	--roll-bg: #14120d;
+	--note-ignore: #4a463d;
+	--key-white: #ece7dc;
+	--key-black: #14120d;
+	--key-edge: #8d887c;
+	--line-bar: #36322a;
+	--line-beat: #221f19;
+	--line-octave: #2a2720;
+	--hitline: #f5f1e8;
+	--loop: #f5f1e8;
+	--note-left: #f5f1e8;
+	--key-pressed: #3f9e63;
+	--pedal: #5a554a;
+	--selection: #7aa2ff;
+}
+
+@theme inline {
+	--color-bg: var(--bg);
+	--color-sidebar: var(--sidebar);
+	--color-surface: var(--surface);
+	--color-surface-2: var(--surface-2);
+	--color-ink: var(--ink);
+	--color-muted: var(--muted);
+	--color-border: var(--border);
+	--color-accent: var(--accent);
+	--color-accent-ink: var(--accent-ink);
+	--color-inverse: var(--inverse);
+	--color-inverse-ink: var(--inverse-ink);
+	--color-success: var(--success);
+	--color-warning: var(--warning);
+	--color-danger: var(--danger);
+	--color-hand-left: var(--note-left);
+	--color-hand-right: var(--note-right);
+	--font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--font-mono: ui-monospace, 'SF Mono', 'Roboto Mono', Menlo, monospace;
+	--radius-card: 1rem;
+}
+
+@layer base {
+	html,
+	body {
+		@apply bg-bg font-sans text-ink antialiased;
+		-webkit-tap-highlight-color: transparent;
+	}
+	:focus-visible {
+		@apply outline-2 outline-offset-2 outline-ink;
+	}
+	h1,
+	h2,
+	h3 {
+		@apply font-bold tracking-tight;
+	}
+}
+
+@utility label {
+	@apply font-mono text-[0.7rem] font-semibold tracking-[0.18em] text-muted uppercase;
+}
+@utility card {
+	@apply rounded-card border border-border bg-surface;
+}
+@utility pill {
+	@apply inline-flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors select-none disabled:opacity-40;
+}
+@utility pill-accent {
+	@apply pill border border-ink/80 bg-accent text-accent-ink hover:brightness-95;
+}
+@utility pill-ghost {
+	@apply pill bg-surface-2 text-ink hover:bg-border;
+}
+@utility pill-outline {
+	@apply pill border border-border bg-surface text-ink hover:bg-surface-2;
+}
+@utility icon-btn {
+	@apply inline-flex size-10 items-center justify-center rounded-full bg-surface-2 text-ink transition-colors select-none hover:bg-border disabled:opacity-40;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: 180ms;
+}

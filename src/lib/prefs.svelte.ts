@@ -1,0 +1,61 @@
+import type { Mode, Sensitivity, WrongNotes } from './core/practice';
+import { PART } from './core/score';
+import { db } from './db';
+import type { ThemeChoice } from './theme';
+
+/** Library-wide preferences: exported with the library. */
+const DEFAULTS = {
+	mode: 'wait' as Mode,
+	parts: [PART.right] as number[],
+	sensitivity: 'normal' as Sensitivity,
+	wrongNotes: 'alert' as WrongNotes,
+	speed: 1,
+	countIn: false,
+	metronome: false,
+	metronomeVolume: 0.5,
+	repeatRange: true,
+	autoHide: true,
+	timeline: 'detailed' as 'detailed' | 'simple',
+	showBeats: true,
+	showPedal: true,
+	secondsPerScreen: 3,
+	autoVolume: 0.8,
+	guideVolume: 0,
+	myVolume: 0.8,
+	autoToPiano: true,
+	autoToMidi: false,
+	theme: 'system' as ThemeChoice
+};
+export type Prefs = typeof DEFAULTS;
+
+/** Device-local preferences: never exported. */
+const LOCAL_DEFAULTS = {
+	midiOut: null as string | null
+};
+
+export const prefs: Prefs = $state({ ...DEFAULTS });
+export const localPrefs: typeof LOCAL_DEFAULTS = $state({ ...LOCAL_DEFAULTS });
+
+export async function loadPrefs() {
+	const [p, l] = await Promise.all([db.settings.get('prefs'), db.settings.get('local')]);
+	Object.assign(prefs, p?.value ?? {});
+	Object.assign(localPrefs, l?.value ?? {});
+}
+
+export function persistPrefs() {
+	$effect(() => {
+		const value = $state.snapshot(prefs);
+		void db.settings.put({ key: 'prefs', value });
+	});
+	$effect(() => {
+		const value = $state.snapshot(localPrefs);
+		void db.settings.put({ key: 'local', value });
+	});
+}
+
+export function sanitizePrefs(value: unknown): Partial<Prefs> {
+	if (!value || typeof value !== 'object') return {};
+	return Object.fromEntries(
+		Object.entries(value).filter(([k, v]) => k in DEFAULTS && typeof v === typeof DEFAULTS[k as keyof Prefs])
+	);
+}
