@@ -66,10 +66,15 @@
 	onNavigate((navigation) => {
 		if (!document.startViewTransition) return;
 		return new Promise((done) => {
-			document.startViewTransition(async () => {
+			const vt = document.startViewTransition(async () => {
 				done();
 				await navigation.complete;
 			});
+			// A newer navigation skips this transition (AbortError); that is expected, not an error.
+			const ignore = () => {};
+			vt.ready.catch(ignore);
+			vt.updateCallbackDone.catch(ignore);
+			vt.finished.catch(ignore);
 		});
 	});
 </script>
