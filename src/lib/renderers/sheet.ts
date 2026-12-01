@@ -231,14 +231,14 @@ function drawSystem(
 	for (const tie of tieList) {
 		// A tie whose first note is on an earlier system is drawn as an incoming half tie.
 		if (!drawn.some((d) => d.note === tie.getNotes().firstNote)) {
-			const last = tie.getNotes().lastNote;
-			new StaveTie({ lastNote: last, lastIndexes: tie.getNotes().lastIndexes }).setContext(ctx).draw();
+			const { lastNote, lastIndexes } = tie.getNotes();
+			new StaveTie({ lastNote, firstIndexes: lastIndexes, lastIndexes }).setContext(ctx).draw();
 		} else tie.setContext(ctx).draw();
 	}
 	for (const first of ties.pending.values())
 		if (drawn.some((d) => d.note === first)) {
 			const idx = first.getKeys().map((_, i) => i);
-			new StaveTie({ firstNote: first, firstIndexes: idx }).setContext(ctx).draw();
+			new StaveTie({ firstNote: first, firstIndexes: idx, lastIndexes: idx }).setContext(ctx).draw();
 		}
 	const last = placed.at(-1)!;
 	const lastM = n.measures[last.index];
