@@ -28,6 +28,8 @@ const DEFAULTS = {
 	librarySort: 'auto' as LibrarySort,
 	/** Mixed view: opacity of the written notes over the duration bars. */
 	notesOpacity: 1,
+	/** Sheet and mixed views: space notes by time, so the cursor moves at a constant speed. */
+	timeSpacing: true,
 	secondsPerScreen: 3,
 	autoVolume: 0.8,
 	guideVolume: 0,
