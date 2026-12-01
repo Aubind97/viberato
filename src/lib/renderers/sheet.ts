@@ -21,6 +21,7 @@ import { notation, type Measure, type Notation, type NoteEvent } from '../core/n
 import type { Prepared } from '../core/prepare';
 import type { Frame, Renderer } from '../core/renderer';
 import { PART, type Score } from '../core/score';
+import { reportError } from '../log';
 
 /** Distance between the treble and bass stave tops, and a whole grand staff, in VexFlow units. */
 const STAFF_GAP = 90;
@@ -35,6 +36,7 @@ interface Drawn {
 	ev: NoteEvent;
 	note: StemmableNote;
 	staff: 0 | 1;
+	voice: number;
 }
 
 /** Time → x through the note heads, piecewise linear. */
@@ -116,7 +118,7 @@ function buildMeasure(m: Measure, key: string): BuiltMeasure {
 		const vs = staffVoices.map((events, v) => {
 			const notes = events.map((ev) => {
 				const note = makeNote(ev, staff as 0 | 1, v, staffVoices.length);
-				drawn.push({ ev, note, staff: staff as 0 | 1 });
+				drawn.push({ ev, note, staff: staff as 0 | 1, voice: v });
 				return note;
 			});
 			const voice = new Voice({ numBeats: m.numerator, beatValue: m.denominator })
@@ -179,7 +181,8 @@ function drawSystem(
 ) {
 	const drawn: Drawn[] = [];
 	const map = new XMap();
-	const tieList: StaveTie[] = [];
+	// Notes pending from an earlier system get only their incoming half tie here.
+	const carried = new Set(ties.pending.values());
 	for (const p of placed) {
 		const m = n.measures[p.index];
 		const staves = [new Stave(p.x, y, p.width), new Stave(p.x, y + STAFF_GAP, p.width)];
@@ -210,35 +213,24 @@ function drawSystem(
 			map.add(toSeconds(d.ev.tick), d.note.getAbsoluteX() + 6);
 		}
 		// Ties: link each tied event to the next event of the same voice, across measures.
-		m.staves.forEach((staffVoices, staff) =>
-			staffVoices.forEach((events, v) =>
-				events.forEach((ev) => {
-					const note = built.drawn.find((d) => d.ev === ev)!.note;
-					const k = `${staff}/${v}`;
-					const from = ties.pending.get(k);
-					if (from && !ev.rest) {
-						const idx = ev.keys.map((_, i) => i);
-						tieList.push(
-							new StaveTie({ firstNote: from, lastNote: note, firstIndexes: idx, lastIndexes: idx })
-						);
-					}
-					ties.pending.delete(k);
-					if (ev.tie) ties.pending.set(k, note);
-				})
-			)
-		);
-	}
-	for (const tie of tieList) {
-		// A tie whose first note is on an earlier system is drawn as an incoming half tie.
-		if (!drawn.some((d) => d.note === tie.getNotes().firstNote)) {
-			const last = tie.getNotes().lastNote;
-			new StaveTie({ lastNote: last, lastIndexes: tie.getNotes().lastIndexes }).setContext(ctx).draw();
-		} else tie.setContext(ctx).draw();
+		for (const { ev, note, staff, voice } of built.drawn) {
+			const k = `${staff}/${voice}`;
+			const from = ties.pending.get(k);
+			if (from && !ev.rest) {
+				const idx = ev.keys.map((_, i) => i);
+				const firstNote = carried.has(from) ? undefined : from;
+				new StaveTie({ firstNote, lastNote: note, firstIndexes: idx, lastIndexes: idx })
+					.setContext(ctx)
+					.draw();
+			}
+			ties.pending.delete(k);
+			if (ev.tie) ties.pending.set(k, note);
+		}
 	}
 	for (const first of ties.pending.values())
-		if (drawn.some((d) => d.note === first)) {
+		if (!carried.has(first)) {
 			const idx = first.getKeys().map((_, i) => i);
-			new StaveTie({ firstNote: first, firstIndexes: idx }).setContext(ctx).draw();
+			new StaveTie({ firstNote: first, firstIndexes: idx, lastIndexes: idx }).setContext(ctx).draw();
 		}
 	const last = placed.at(-1)!;
 	const lastM = n.measures[last.index];
@@ -300,7 +292,14 @@ abstract class StaffRenderer implements Renderer {
 			this.highlighted = [];
 			this.expectedKey = '';
 			this.root.replaceChildren();
-			this.layout(f);
+			try {
+				this.layout(f);
+			} catch (e) {
+				// A throw here would stop the engine's frame loop; drop the score instead.
+				this.n = null;
+				reportError('Score layout', e);
+				return;
+			}
 		}
 		this.frame(f);
 		const key = f.expected?.join() ?? '';
