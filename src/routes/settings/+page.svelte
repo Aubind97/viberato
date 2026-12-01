@@ -19,6 +19,7 @@
 	import { log, reportError, watch } from '#lib/log.ts';
 	import { prefs } from '#lib/prefs.svelte.ts';
 	import { sync } from '#lib/sync.svelte.ts';
+	import { account, signIn, signOut } from '#lib/account.svelte.ts';
 	import { toast } from '#lib/toasts.svelte.ts';
 
 	let importInput: HTMLInputElement;
@@ -26,6 +27,14 @@
 	let preview = $state<{ plan: MergePlan; settings?: Record<string, unknown> } | null>(null);
 	let replaceText = $state<string | null>(null);
 	let wiping = $state(false);
+	let name = $state('');
+	let password = $state('');
+	let authError = $state<string | null>(null);
+
+	async function submitAuth(kind: 'login' | 'signup') {
+		authError = await signIn(kind, name, password);
+		if (!authError) password = '';
+	}
 	let confirmWipe = $state(false);
 
 	async function wipe() {
@@ -103,6 +112,7 @@
 		/>
 		<Toggle label={t('settings.beatLines')} bind:checked={prefs.showBeats} />
 		<Toggle label={t('settings.pedalLane')} bind:checked={prefs.showPedal} />
+		<Toggle label={t('settings.noteNames')} bind:checked={prefs.showNoteNames} />
 	</div>
 
 	<p class="mt-8 mb-2 label">{t('settings.practice')}</p>
@@ -127,6 +137,54 @@
 		<Range label={t('practice.metronomeVolume')} bind:value={prefs.metronomeVolume} />
 		<Toggle label={t('practice.repeat')} bind:checked={prefs.repeatRange} />
 	</div>
+
+	{#if sync.enabled}
+		<p id="account" class="mt-8 mb-2 label">{t('account.title')}</p>
+		<div class="card p-4">
+			{#if account.name}
+				<div class="flex flex-wrap items-center gap-3">
+					<span class="flex-1 font-semibold">{t('account.signedIn', { name: account.name })}</span>
+					<a class="pill-accent" href={resolve('/stats')}
+						><Icon name="stats" size={16} />{t('account.stats')}</a
+					>
+					<button class="pill-ghost" onclick={signOut}>{t('account.logout')}</button>
+				</div>
+			{:else}
+				<form
+					class="flex flex-col gap-3"
+					onsubmit={(e) => {
+						e.preventDefault();
+						void submitAuth('login');
+					}}
+				>
+					<p class="text-sm text-muted">{t('account.hint')}</p>
+					<input
+						class="h-11 rounded-xl border border-border bg-surface px-3"
+						placeholder={t('account.name')}
+						aria-label={t('account.name')}
+						autocomplete="username"
+						bind:value={name}
+					/>
+					<input
+						class="h-11 rounded-xl border border-border bg-surface px-3"
+						type="password"
+						placeholder={t('account.password')}
+						aria-label={t('account.password')}
+						autocomplete="current-password"
+						minlength="8"
+						bind:value={password}
+					/>
+					{#if authError}<p class="text-sm text-danger" role="alert">{authError}</p>{/if}
+					<div class="flex gap-2">
+						<button class="pill-accent" type="submit">{t('account.login')}</button>
+						<button class="pill-outline" type="button" onclick={() => submitAuth('signup')}
+							>{t('account.signup')}</button
+						>
+					</div>
+				</form>
+			{/if}
+		</div>
+	{/if}
 
 	<p class="mt-8 mb-2 label">{t('settings.data')}</p>
 	{#if sync.enabled}

@@ -11,7 +11,9 @@
 	import { enableMidi } from '#lib/inputs/midi.svelte.ts';
 	import { captureErrors, describe, log, logDiagnostics, reportError } from '#lib/log.ts';
 	import { db } from '#lib/db.ts';
-	import { startSync } from '#lib/sync.svelte.ts';
+	import { startSync, sync } from '#lib/sync.svelte.ts';
+	import Badge from '#lib/components/Badge.svelte';
+	import { account, loadAccount } from '#lib/account.svelte.ts';
 	import { SAMPLE_FILE } from '#lib/sample.ts';
 	import { loadPrefs, persistPrefs, prefs } from '#lib/prefs.svelte.ts';
 	import { applyTheme } from '#lib/theme.ts';
@@ -22,11 +24,12 @@
 	let collapsed = $state(false);
 
 	const fullscreen = $derived(/\/(practice|edit|import)(\/|$)/.test(page.url.pathname));
-	const nav: { href: '/' | '/devices' | '/settings'; icon: IconName; label: string }[] = [
+	const nav: { href: '/' | '/devices' | '/stats' | '/settings'; icon: IconName; label: string }[] = $derived([
 		{ href: '/', icon: 'library', label: t('nav.library') },
 		{ href: '/devices', icon: 'devices', label: t('nav.devices') },
+		...(account.name ? [{ href: '/stats' as const, icon: 'stats' as const, label: t('nav.stats') }] : []),
 		{ href: '/settings', icon: 'settings', label: t('nav.settings') }
-	];
+	]);
 
 	onMount(() => {
 		captureErrors();
@@ -34,7 +37,7 @@
 		loadPrefs()
 			.catch((e) => reportError('Loading settings', e))
 			.finally(() => (ready = true));
-		void startSync();
+		void startSync().then(loadAccount);
 		seedSample(asset(SAMPLE_FILE)).catch((e) => reportError('Adding the sample piece', e));
 		void enableMidi();
 		if ('serviceWorker' in navigator && !import.meta.env.DEV)
@@ -98,6 +101,25 @@
 				</nav>
 				<div class="mt-auto flex flex-col gap-2">
 					<DeviceChip compact={collapsed} />
+					{#if sync.enabled}
+						{@const label = account.name ?? t('account.login')}
+						<a
+							href="{resolve('/settings')}#account"
+							class="flex h-10 items-center gap-2 rounded-full px-1 text-sm font-semibold hover:bg-surface-2"
+							title={label}
+							aria-label={t('account.title')}
+						>
+							{#if account.name}
+								<Badge title={account.name} size={32} />
+							{:else}
+								<span
+									class="flex size-8 items-center justify-center rounded-xl border border-border bg-surface text-muted"
+									><Icon name="user" size={18} /></span
+								>
+							{/if}
+							{#if !collapsed}<span class="truncate">{label}</span>{/if}
+						</a>
+					{/if}
 					<button
 						class="icon-btn self-start"
 						onclick={() => (collapsed = !collapsed)}

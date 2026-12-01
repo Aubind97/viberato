@@ -107,18 +107,3 @@ export class WaitMatcher {
 		return null;
 	}
 }
-
-/** Play-along: a note-on is a hit when a practised note of that pitch starts within the early window. */
-export function playAlongFeedback(
-	prepared: Prepared,
-	o: PracticeOptions,
-	pitch: number,
-	t: number,
-	beatSeconds: number
-): Feedback {
-	const w = SENSITIVITY[o.sensitivity].earlyBeats * beatSeconds;
-	const hit = prepared.notes.some(
-		(n) => n.pitch === pitch && Math.abs(n.start - t) <= w && isPractised(n, o)
-	);
-	return { kind: hit ? 'hit' : 'wrong', pitch };
-}

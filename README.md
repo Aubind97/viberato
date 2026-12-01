@@ -7,8 +7,12 @@ Learn piano from MIDI files. Local-first PWA, no account, built for an Android t
 ## Self-host (shared library)
 
 The Docker image serves the same app plus a tiny API that keeps the library in SQLite, so every device that
-opens it shares the same pieces (no accounts: put it behind a VPN). Settings, calibration and practice progress
-stay per device. On GitHub Pages there is no API, and the app stays purely local.
+opens it shares the same pieces (put it behind a VPN: the library needs no login). Settings, calibration and
+practice progress stay per device. On GitHub Pages there is no API, and the app stays purely local.
+
+Optional accounts (Settings → Account, open sign-up) record practice time and Play along scores per user, shown
+on the Stats page. Without an account, or on GitHub Pages, the score is shown while playing but not saved.
+There is no password reset: delete the user from the `users` table.
 
 ```sh
 docker run -d --name viberato -p 3000:3000 -v viberato-data:/data --restart unless-stopped ghcr.io/aubind97/viberato
@@ -38,7 +42,8 @@ Build it yourself with `docker build -t viberato .` The image is published on ev
 
 ```sh
 bun install
-bun run dev      # https on the LAN (self-signed): open https://<your-ip>:5173 on the tablet
+bun run dev      # app + self-hosted API (watch mode, SQLite in ./data): open https://<your-ip>:5173
+bun run dev:standalone  # app only, no API (like GitHub Pages)
 bun run test     # core unit tests (vitest via Vite+)
 bun run test:server  # self-hosted API tests (bun test)
 bun run check    # svelte-check + vp check (oxlint, oxfmt, types)

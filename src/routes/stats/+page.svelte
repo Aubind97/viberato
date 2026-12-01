@@ -1,0 +1,104 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { account, fetchPractice } from '#lib/account.svelte.ts';
+	import Badge from '#lib/components/Badge.svelte';
+	import PracticeCalendar from '#lib/components/PracticeCalendar.svelte';
+	import { localDay, practiceStats, type PracticeEntry } from '#lib/core/stats.ts';
+	import { db } from '#lib/db.ts';
+	import { t } from '#lib/i18n.ts';
+	import { describe } from '#lib/log.ts';
+
+	const today = localDay();
+	let entries = $state<PracticeEntry[] | null>(null);
+	let error = $state<string | null>(null);
+	let titles = $state(new Map<string, string>());
+
+	const stats = $derived(entries && practiceStats(entries, today));
+	const hours = (s: number) => (s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
+
+	$effect(() => {
+		if (!account.name) return;
+		fetchPractice()
+			.then(async (e) => {
+				entries = e;
+				const ids = [...new Set(e.map((x) => x.scoreId))];
+				const scores = await db.scores.bulkGet(ids);
+				titles = new Map(scores.filter((s) => s !== undefined).map((s) => [s.id, s.title]));
+			})
+			.catch((e) => (error = describe(e)));
+	});
+</script>
+
+<svelte:head><title>{t('stats.title')} · {t('app.name')}</title></svelte:head>
+
+<main class="mx-auto w-full max-w-3xl px-6 py-8">
+	<h1 class="text-4xl">{t('stats.title')}</h1>
+
+	{#if !account.name}
+		<div class="mt-6 flex items-center gap-4 card p-4">
+			<p class="flex-1 text-sm">{t('stats.loginRequired')}</p>
+			<a class="pill-accent" href={resolve('/settings')}>{t('nav.settings')}</a>
+		</div>
+	{:else if error}
+		<p class="mt-6 text-danger">{t('stats.failed', { error })}</p>
+	{:else if stats}
+		<div class="mt-6 grid grid-cols-3 gap-3">
+			{#each [[t('stats.total'), hours(stats.seconds)], [t('stats.streak'), String(stats.streak)], [t('stats.sessions'), String(stats.sessions)]] as [label, value] (label)}
+				<div class="card p-4">
+					<p class="label">{label}</p>
+					<p class="mt-1 font-mono text-2xl font-semibold">{value}</p>
+				</div>
+			{/each}
+		</div>
+
+		<p class="mt-8 mb-2 label">{t('stats.calendar')}</p>
+		<div class="card p-4">
+			<PracticeCalendar days={stats.days} {today} />
+		</div>
+
+		<p class="mt-8 mb-2 label">{t('stats.pieces')}</p>
+		{#if stats.pieces.length}
+			<div class="overflow-x-auto card">
+				<table class="w-full text-sm">
+					<thead class="text-left text-muted">
+						<tr>
+							<th class="p-3 font-medium">{t('stats.piece')}</th>
+							<th class="p-3 font-medium">{t('stats.time')}</th>
+							<th class="p-3 font-medium">{t('stats.bestScore')}</th>
+							<th class="p-3 font-medium">{t('stats.mastery')}</th>
+							<th class="p-3 font-medium">{t('stats.combo')}</th>
+							<th class="p-3 font-medium">{t('stats.lastPlayed')}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each stats.pieces as p (p.scoreId)}
+							<tr class="border-t border-border">
+								<td class="p-3 font-semibold">
+									{#if titles.has(p.scoreId)}
+										{@const title = titles.get(p.scoreId)!}
+										<a
+											class="group flex items-center gap-3"
+											href={resolve('/practice/[id]', { id: p.scoreId })}
+											><Badge {title} size={32} /><span class="group-hover:underline">{title}</span></a
+										>
+									{:else}
+										<span class="text-muted">{t('stats.removed')}</span>
+									{/if}
+								</td>
+								<td class="p-3 font-mono">{hours(p.seconds)}</td>
+								<td class="p-3 font-mono">{p.bestScore?.toLocaleString() ?? '–'}</td>
+								<td class="p-3 font-mono"
+									>{p.bestMastery === null ? '–' : `${Math.round(p.bestMastery * 100)}%`}</td
+								>
+								<td class="p-3 font-mono">{p.maxCombo ?? '–'}</td>
+								<td class="p-3 text-muted">{new Date(p.lastPlayed).toLocaleDateString()}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{:else}
+			<p class="text-muted">{t('stats.empty')}</p>
+		{/if}
+	{/if}
+</main>

@@ -3,13 +3,14 @@ import { audio, ensureAudio } from './audio.svelte';
 import { Clock } from './core/clock';
 import { inputs, type InputEvent } from './core/input';
 import {
+	SENSITIVITY,
 	WaitMatcher,
 	chords,
 	isPractised,
-	playAlongFeedback,
 	type Feedback,
 	type PracticeOptions
 } from './core/practice';
+import { ScoreKeeper, type RunStats } from './core/scoring';
 import { lowerBound, prepare, type PlayNote, type Prepared } from './core/prepare';
 import type { Frame, KeyState } from './core/renderer';
 import { PART, type Score } from './core/score';
@@ -33,6 +34,9 @@ export class Engine {
 	prepared = $state.raw<Prepared | null>(null);
 	score: Score | null = null;
 	matcher: WaitMatcher | null = null;
+	keeper: ScoreKeeper | null = null;
+	/** Called when a scored run ends (loop wrap or end of piece). */
+	readonly onRun = new Set<(r: RunStats) => void>();
 	loop = $state.raw<[number, number] | null>(null);
 	secondsPerScreen = prefs.secondsPerScreen;
 	range: [number, number] = playableRange();
@@ -47,6 +51,7 @@ export class Engine {
 		playing: false,
 		waiting: false,
 		keyboardHeight: 0,
+		run: null as RunStats | null,
 		stats: { fps: 0, frameMs: 0, notes: 0, pool: 0, heap: 0 }
 	});
 
@@ -121,6 +126,15 @@ export class Engine {
 		const o = this.options;
 		this.matcher = o.mode === 'wait' ? new WaitMatcher(chords(p, o), o, (t) => this.beatSeconds(t)) : null;
 		this.matcher?.seek(this.clock.time());
+		this.keeper =
+			o.mode === 'playAlong'
+				? new ScoreKeeper(
+						p.notes.filter((n) => isPractised(n, o)),
+						(t) => SENSITIVITY[o.sensitivity].earlyBeats * this.beatSeconds(t)
+					)
+				: null;
+		this.keeper?.reset(this.clock.time());
+		this.ui.run = null;
 		this.clock.setSpeed(prefs.speed);
 		this.resync();
 	}
@@ -159,6 +173,7 @@ export class Engine {
 		this.countInUntil = null;
 		this.clicks = [];
 		this.matcher?.seek(this.clock.time());
+		this.keeper?.reset(this.clock.time());
 		this.resync();
 	}
 
@@ -274,16 +289,20 @@ export class Engine {
 		let t = this.clock.time();
 		if (this.clock.playing && this.countInUntil === null) {
 			if (this.loop && t >= this.loop[1]) {
+				this.endRun(this.loop[1]);
 				if (!prefs.repeatRange) this.pause();
 				this.seek(this.loop[0]);
 				if (prefs.repeatRange && prefs.countIn) this.startCountIn(this.loop[0]);
 				t = this.clock.time();
 			} else if (t >= p.duration) {
+				this.endRun(p.duration);
 				this.pause();
 				this.seek(p.duration);
 				t = p.duration;
 			}
 		}
+
+		if (this.clock.playing && this.countInUntil === null) this.keeper?.update(t);
 
 		let waiting = false;
 		if (this.matcher && this.countInUntil === null) {
@@ -311,7 +330,8 @@ export class Engine {
 					: [PART.left, PART.right].filter((x) => !prefs.parts.includes(x)),
 			loop: this.loop,
 			showBeats: this.listenOnly || prefs.showBeats,
-			showPedal: prefs.showPedal
+			showPedal: prefs.showPedal,
+			showNoteNames: prefs.showNoteNames
 		};
 		this.decorate?.(frame);
 		this.renderer.render(frame);
@@ -319,6 +339,13 @@ export class Engine {
 
 		this.frameTimes.push(performance.now() - start);
 		if (now - this.lastUi > UI_INTERVAL) this.publish(now, t, waiting);
+	}
+
+	private endRun(t: number) {
+		if (!this.keeper) return;
+		this.keeper.update(t, true);
+		const r = { ...this.keeper.stats };
+		if (r.hits + r.misses > 0) for (const cb of this.onRun) cb(r);
 	}
 
 	private computeKeys(t: number, waiting: boolean) {
@@ -349,7 +376,8 @@ export class Engine {
 			time: Math.max(0, t),
 			playing: this.clock.playing,
 			waiting,
-			keyboardHeight: this.renderer.keyboardHeight
+			keyboardHeight: this.renderer.keyboardHeight,
+			run: this.keeper ? { ...this.keeper.stats } : null
 		});
 		if (import.meta.env.DEV) {
 			const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
@@ -397,8 +425,8 @@ export class Engine {
 		const t = this.clock.time();
 		let fb: Feedback | null = null;
 		if (this.matcher) fb = this.matcher.noteOn(e.pitch, t);
-		else if (prefs.mode === 'playAlong' && this.prepared)
-			fb = playAlongFeedback(this.prepared, this.options, e.pitch, t, this.beatSeconds(t));
+		else if (this.keeper)
+			fb = { kind: this.keeper.noteOn(e.pitch, t) === 'wrong' ? 'wrong' : 'hit', pitch: e.pitch };
 		if (fb) this.flashes.set(e.pitch, { kind: fb.kind, until: performance.now() / 1000 + FLASH });
 	}
 

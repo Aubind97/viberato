@@ -1,6 +1,12 @@
 export const en = {
 	app: { name: 'viberato' },
-	nav: { library: 'Library', devices: 'Devices', settings: 'Settings', collapse: 'Toggle sidebar' },
+	nav: {
+		library: 'Library',
+		devices: 'Devices',
+		settings: 'Settings',
+		stats: 'Stats',
+		collapse: 'Toggle sidebar'
+	},
 	greeting: { morning: 'Good morning.', afternoon: 'Good afternoon.', evening: 'Good evening.' },
 	library: {
 		title: 'Library',
@@ -65,6 +71,11 @@ export const en = {
 		toMidi: 'MIDI output',
 		loadingSound: 'Loading piano… {p}%'
 	},
+	score: {
+		combo: 'combo',
+		grades: { perfect: 'Perfect', good: 'Good', ok: 'OK', miss: 'Miss', wrong: 'Wrong' },
+		runDone: '{score} pts · {mastery}% mastery · best combo {combo}'
+	},
 	sensitivity: { title: 'Sensitivity', relaxed: 'Relaxed', normal: 'Normal', strict: 'Strict' },
 	wrongNotes: { title: 'Wrong notes', alert: 'Alert only', force: 'Force correct play' },
 	import: {
@@ -116,6 +127,7 @@ export const en = {
 		timelineStyles: { detailed: 'Detailed', simple: 'Simple' },
 		beatLines: 'Beat and bar lines',
 		pedalLane: 'Pedal lane',
+		noteNames: 'Note names',
 		data: 'Data',
 		exportLibrary: 'Export library',
 		importLibrary: 'Import library',
@@ -131,6 +143,38 @@ export const en = {
 		wipeConfirm:
 			'This deletes every piece, setting and calibration on this device. Export your library first if you want to keep it.',
 		wipeApply: 'Delete everything'
+	},
+	account: {
+		title: 'Account',
+		hint: 'Sign in to keep your practice history and scores on this server.',
+		name: 'Name',
+		password: 'Password',
+		login: 'Log in',
+		signup: 'Create account',
+		logout: 'Log out',
+		signedIn: 'Signed in as {name}',
+		stats: 'View stats'
+	},
+	stats: {
+		title: 'Stats',
+		loginRequired: 'Log in from Settings to see your practice stats.',
+		failed: 'Could not load your stats: {error}',
+		total: 'Practice time',
+		streak: 'Day streak',
+		sessions: 'Sessions',
+		calendar: 'Practice calendar',
+		less: 'Less',
+		more: 'More',
+		dayTitle: '{min} min on {day}',
+		pieces: 'Most played',
+		piece: 'Piece',
+		time: 'Time',
+		bestScore: 'Best score',
+		mastery: 'Mastery',
+		combo: 'Best combo',
+		lastPlayed: 'Last played',
+		removed: 'Removed piece',
+		empty: 'No practice recorded yet.'
 	},
 	sync: {
 		title: 'Shared library',

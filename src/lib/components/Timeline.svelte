@@ -24,7 +24,6 @@
 	});
 	const snap = (t: number) => engine.snap(t);
 
-	const LONG_PRESS_MS = 450;
 	const MOVE_TOLERANCE = 6;
 
 	let bar: HTMLDivElement;
@@ -32,8 +31,8 @@
 	let head: HTMLDivElement;
 	let fill = $state<HTMLDivElement>();
 	let timeLabel: HTMLSpanElement;
-	let dragging: 'seek' | 'range' | 'a' | 'b' | null = null;
-	let press: { x: number; from: number; timer: ReturnType<typeof setTimeout> } | null = null;
+	let dragging: 'tap' | 'seek' | 'range' | 'a' | 'b' | null = null;
+	let press: { x: number; from: number } | null = null;
 
 	const d = $derived(engine.prepared?.duration || 1);
 	const pct = (t: number) => `${(100 * t) / d}%`;
@@ -85,20 +84,18 @@
 		return Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)) * d;
 	};
 
-	function down(e: PointerEvent, what: 'seek' | 'a' | 'b') {
+	function down(e: PointerEvent, what: 'tap' | 'seek' | 'a' | 'b') {
 		e.stopPropagation();
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 		dragging = what;
-		if (what !== 'seek') return;
+		if (what === 'a' || what === 'b') return;
 		if (engine.clock.playing) engine.pause();
-		const from = timeAt(e);
-		engine.seek(from);
-		// Long-press turns the drag into a range selection, snapped to bars.
-		press = { x: e.clientX, from, timer: setTimeout(() => (dragging = 'range'), LONG_PRESS_MS) };
+		press = { x: e.clientX, from: timeAt(e) };
 	}
 
 	function up() {
-		if (press) clearTimeout(press.timer);
+		if (dragging === 'tap' && press) engine.seek(press.from);
+		if (dragging === 'range' && engine.loop) engine.seek(engine.loop[0]);
 		press = null;
 		dragging = null;
 	}
@@ -107,11 +104,11 @@
 		if (!dragging) return;
 		const t = timeAt(e);
 		const loop = engine.loop;
-		if (press && dragging === 'seek' && Math.abs(e.clientX - press.x) > MOVE_TOLERANCE)
-			clearTimeout(press.timer);
+		if (dragging === 'tap' && press && Math.abs(e.clientX - press.x) > MOVE_TOLERANCE) dragging = 'range';
 		if (dragging === 'range' && press) engine.setLoop([snap(press.from), snap(t)]);
 		else if (dragging === 'seek') engine.seek(t);
-		else if (loop) engine.setLoop(dragging === 'a' ? [snap(t), loop[1]] : [loop[0], snap(t)]);
+		else if (loop && (dragging === 'a' || dragging === 'b'))
+			engine.setLoop(dragging === 'a' ? [snap(t), loop[1]] : [loop[0], snap(t)]);
 	}
 </script>
 
@@ -142,7 +139,7 @@
 			aria-valuemax={Math.round(d)}
 			aria-valuenow={Math.round(engine.ui.time)}
 			aria-label={tr('practice.timeline')}
-			onpointerdown={(e) => down(e, 'seek')}
+			onpointerdown={(e) => down(e, 'tap')}
 			onpointermove={move}
 			onpointerup={up}
 			onpointercancel={up}
@@ -164,7 +161,17 @@
 				{@const [a, b] = engine.loop}
 				<div class="absolute inset-y-0 bg-accent/30" style:left={pct(a)} style:width={pct(b - a)}></div>
 			{/if}
-			<div bind:this={head} class="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-ink"></div>
+			<div
+				bind:this={head}
+				class="absolute inset-y-0 w-6 -translate-x-1/2 cursor-ew-resize touch-none"
+				role="presentation"
+				onpointerdown={(e) => down(e, 'seek')}
+				onpointermove={move}
+				onpointerup={up}
+				onpointercancel={up}
+			>
+				<span class="mx-auto block h-full w-0.5 bg-ink"></span>
+			</div>
 		</div>
 		{#if engine.loop}
 			{@const [a, b] = engine.loop}

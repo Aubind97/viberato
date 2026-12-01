@@ -7,7 +7,8 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"scripts": {
-		"dev": "vp dev --host",
+		"dev": "bun scripts/dev.ts",
+		"dev:standalone": "vp dev --host",
 		"build": "vp build",
 		"preview": "vp preview --host",
 		"prepare": "svelte-kit sync || echo ''",

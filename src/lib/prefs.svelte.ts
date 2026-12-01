@@ -19,6 +19,7 @@ const DEFAULTS = {
 	timeline: 'detailed' as 'detailed' | 'simple',
 	showBeats: true,
 	showPedal: true,
+	showNoteNames: true,
 	secondsPerScreen: 3,
 	autoVolume: 0.8,
 	guideVolume: 0,

@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { Popover } from 'bits-ui';
+	import { trackPractice } from '#lib/account.svelte.ts';
 	import { audioState } from '#lib/audio.svelte.ts';
 	import Badge from '#lib/components/Badge.svelte';
 	import DeviceChip from '#lib/components/DeviceChip.svelte';
@@ -9,11 +10,13 @@
 	import Modal from '#lib/components/Modal.svelte';
 	import PerfOverlay from '#lib/components/PerfOverlay.svelte';
 	import Range from '#lib/components/Range.svelte';
+	import ScoreHud from '#lib/components/ScoreHud.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import Timeline from '#lib/components/Timeline.svelte';
 	import Toggle from '#lib/components/Toggle.svelte';
 	import { addSection } from '#lib/core/edit.ts';
 	import { PART, type Score } from '#lib/core/score.ts';
+	import type { RunStats } from '#lib/core/scoring.ts';
 	import { db, loadScore, saveScore } from '#lib/db.ts';
 	import { Engine } from '#lib/engine.svelte.ts';
 	import { practiceGestures } from '#lib/gestures.ts';
@@ -58,11 +61,27 @@
 			const progress = await db.progress.get(id);
 			if (progress && progress.position < engine.prepared!.duration - 1) engine.seek(progress.position);
 			if (outOfRange) toast(t('practice.outOfRange', { n: outOfRange }), 'warning', 6000);
-			off = practiceGestures(host, engine, {
+			const onRun = (r: RunStats) =>
+				toast(
+					t('score.runDone', {
+						score: r.score.toLocaleString(),
+						mastery: Math.round(r.mastery * 100),
+						combo: r.maxCombo
+					}),
+					'success',
+					5000
+				);
+			engine.onRun.add(onRun);
+			const stopTracking = trackPractice(id, engine);
+			const offGestures = practiceGestures(host, engine, {
 				snap: (t) => engine.snap(t, 'beat'),
 				onTap: () => (controls = !controls),
 				onZoom: (sps) => (prefs.secondsPerScreen = sps)
 			});
+			off = () => {
+				offGestures();
+				stopTracking();
+			};
 		})();
 		return () => {
 			off();
@@ -149,6 +168,12 @@
 				<DeviceChip />
 			</div>
 		</div>
+
+		{#if engine.ui.run}
+			<div class="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2">
+				<ScoreHud run={engine.ui.run} />
+			</div>
+		{/if}
 
 		<button
 			class="absolute top-4 right-4 z-10 icon-btn shadow-sm transition-opacity {controls

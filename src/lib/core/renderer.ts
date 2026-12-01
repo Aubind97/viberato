@@ -12,6 +12,7 @@ export interface Frame {
 	loop: [number, number] | null;
 	showBeats: boolean;
 	showPedal: boolean;
+	showNoteNames: boolean;
 	selection?: ReadonlySet<number>; // note indices (editor)
 	marquee?: { t0: number; t1: number; p0: number; p1: number } | null;
 	grid?: number[]; // extra grid lines in seconds (editor snap)

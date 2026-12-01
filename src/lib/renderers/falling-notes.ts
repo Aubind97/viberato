@@ -1,19 +1,29 @@
-import { Application, Container, Graphics, NineSliceSprite, Sprite, Text, Texture } from 'pixi.js';
+import {
+	Application,
+	BitmapText,
+	Container,
+	Graphics,
+	NineSliceSprite,
+	Sprite,
+	Text,
+	Texture
+} from 'pixi.js';
 import { lowerBound, type PlayNote, type Prepared } from '#lib/core/prepare.ts';
 import type { Frame, KeyState, Renderer } from '#lib/core/renderer.ts';
 
 type View = Pick<Frame, 'time' | 'secondsPerScreen'>;
 import { PART } from '#lib/core/score.ts';
-import { BLACK_HEIGHT, keyLayout, noteName, type KeyRect } from '#lib/instruments/piano.ts';
+import { BLACK_HEIGHT, keyLayout, noteName, pitchClassName, type KeyRect } from '#lib/instruments/piano.ts';
 import { readRenderColors, type RenderColors } from '#lib/theme.ts';
 
 const KEYBOARD_RATIO = 5.5; // white key height / width
 const MAX_KEYBOARD_SHARE = 0.24;
-const PEDAL_WIDTH = 5;
+const PEDAL_ALPHA = 0.14;
+const LABEL_FONT = 24;
 const RADIUS = 5;
 
 /** A pool of display objects: reused every frame, never re-created, so no GC during playback. */
-class Pool<T extends Sprite | NineSliceSprite> {
+class Pool<T extends Container> {
 	private items: T[] = [];
 	private used = 0;
 	constructor(
@@ -65,6 +75,8 @@ export class FallingNotesRenderer implements Renderer {
 	private lines!: Pool<Sprite>;
 	private notes!: Pool<NineSliceSprite>;
 	private overlay!: Pool<Sprite>;
+	private labels!: Pool<BitmapText>;
+	private labelsLayer = new Container();
 	private splitHandle = new Container();
 	private splitPill!: NineSliceSprite;
 	private splitLabel = new Text({
@@ -99,7 +111,14 @@ export class FallingNotesRenderer implements Renderer {
 		this.app.ticker.stop();
 		el.append(this.app.canvas);
 		this.app.canvas.style.display = 'block';
-		this.app.stage.addChild(this.bg, this.notesLayer, this.fg, this.splitHandle, this.keyboard);
+		this.app.stage.addChild(
+			this.bg,
+			this.notesLayer,
+			this.labelsLayer,
+			this.fg,
+			this.splitHandle,
+			this.keyboard
+		);
 		// White fill with a grey inner edge: once tinted, every note gets an edge darker than its own colour.
 		const rounded = new Graphics()
 			.roundRect(0, 0, RADIUS * 4, RADIUS * 4, RADIUS)
@@ -120,6 +139,19 @@ export class FallingNotesRenderer implements Renderer {
 				})
 		);
 		this.overlay = new Pool(this.fg, white);
+		this.labels = new Pool(
+			this.labelsLayer,
+			() =>
+				new BitmapText({
+					text: '',
+					style: {
+						fontFamily: 'system-ui, sans-serif',
+						fontSize: LABEL_FONT,
+						fontWeight: '700',
+						fill: 0xffffff
+					}
+				})
+		);
 		this.splitPill = new NineSliceSprite({
 			texture: this.noteTexture,
 			leftWidth: RADIUS,
@@ -258,6 +290,16 @@ export class FallingNotesRenderer implements Renderer {
 		return part === PART.left ? c['note-left'] : part === PART.right ? c['note-right'] : c['note-ignore'];
 	}
 
+	private label(pitch: number, note: NineSliceSprite, color: number) {
+		const l = this.labels.next();
+		const text = pitchClassName(pitch);
+		if (l.text !== text) l.text = text;
+		l.scale.set(Math.min(13, (note.width - 2) / (0.62 * text.length)) / LABEL_FONT);
+		l.tint = luma(color) > 0.6 ? 0x15130e : 0xffffff;
+		l.alpha = note.alpha;
+		l.position.set(note.x + (note.width - l.width) / 2, note.y + note.height - l.height - 3);
+	}
+
 	render(f: Frame) {
 		if (!this.colors || this.destroyed) return;
 		if (this.dirtyLayout) this.layout();
@@ -301,13 +343,17 @@ export class FallingNotesRenderer implements Renderer {
 				if (ped.end < bottom || ped.start > top) continue;
 				const y0 = this.yAt(Math.min(ped.end, top), f);
 				const y1 = this.yAt(Math.max(ped.start, bottom), f);
-				const s = this.lines.next();
-				Object.assign(s, { x: 0, y: y0, width: PEDAL_WIDTH, height: y1 - y0, tint: c.pedal, alpha: 1 });
+				const band = this.lines.next();
+				Object.assign(band, { x: 0, y: y0, width, height: y1 - y0, tint: c.pedal, alpha: PEDAL_ALPHA });
+				if (ped.start < bottom) continue;
+				const edge = this.lines.next();
+				Object.assign(edge, { x: 0, y: y1 - 2, width, height: 2, tint: c.pedal, alpha: 0.6 });
 			}
 		}
 		this.lines.hideRest();
 
 		this.notes.reset();
+		this.labels.reset();
 		if (p) {
 			const [lo, hi] = this.range;
 			const end = lowerBound(p.notes, top);
@@ -328,11 +374,13 @@ export class FallingNotesRenderer implements Renderer {
 				const selected = f.selection?.has(n.index);
 				s.tint = selected ? c.selection : this.partColor(n.part);
 				s.alpha = outside ? 0.25 : f.dimParts.includes(n.part) ? 0.35 : 1;
+				if (f.showNoteNames && s.height >= 18 && s.width >= 10) this.label(n.pitch, s, s.tint as number);
 			}
 		}
 		this.stats.visibleNotes = this.notes.count;
 		this.stats.pool = this.notes.size;
 		this.notes.hideRest();
+		this.labels.hideRest();
 
 		this.overlay.reset();
 		if (f.loop) {
