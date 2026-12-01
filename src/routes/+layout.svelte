@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import DeviceChip from '#lib/components/DeviceChip.svelte';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
+	import Logo from '#lib/components/Logo.svelte';
 	import Toasts from '#lib/components/Toasts.svelte';
 	import { t } from '#lib/i18n.ts';
 	import { seedSample } from '#lib/import.svelte.ts';
@@ -89,9 +90,7 @@
 					: 'w-60'}"
 			>
 				<div class="mb-6 flex items-center gap-3 px-1 pt-1">
-					<span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-ink">
-						<Icon name="library" size={18} />
-					</span>
+					<Logo />
 					{#if !collapsed}<span class="text-lg font-bold tracking-tight">{t('app.name')}</span>{/if}
 				</div>
 				<nav class="flex flex-col gap-1">
