@@ -14,6 +14,13 @@ export const en = {
 		import: 'Import',
 		importing: 'Importing…',
 		search: 'Search pieces',
+		sort: 'Sort',
+		sorts: {
+			name: 'Name',
+			mastery: 'Mastery',
+			difficulty: 'Difficulty',
+			duration: 'Duration'
+		},
 		pieces: 'Pieces',
 		continue: 'Continue',
 		empty: 'No pieces yet. Import a MIDI file to start.',
@@ -63,6 +70,7 @@ export const en = {
 		hideControls: 'Hide controls',
 		showControls: 'Show controls',
 		zoom: 'Zoom',
+		notesOpacity: 'Notes',
 		waiting: 'Waiting for you',
 		outOfRange: 'This piece goes beyond your keyboard: {n} notes are played for you.',
 		sound: 'Sound',
@@ -87,6 +95,20 @@ export const en = {
 		combo: 'combo',
 		grades: { perfect: 'Perfect', good: 'Good', ok: 'OK', miss: 'Miss', wrong: 'Wrong' },
 		runDone: '{score} pts · {mastery}% mastery · best combo {combo}'
+	},
+	recap: {
+		title: 'Run complete',
+		accuracy: 'accuracy',
+		points: 'pts',
+		detection: 'Detection',
+		hits: 'Notes hit',
+		misses: 'Missed',
+		wrong: 'Wrong notes',
+		bestCombo: 'Best combo',
+		heatHint: 'Each bar from red (most mistakes) to green (clean).',
+		stars: '{n} of 5 stars',
+		again: 'Play again',
+		close: 'Close'
 	},
 	sensitivity: { title: 'Sensitivity', relaxed: 'Relaxed', normal: 'Normal', strict: 'Strict' },
 	wrongNotes: { title: 'Wrong notes', alert: 'Alert only', force: 'Force correct play' },
@@ -134,6 +156,8 @@ export const en = {
 		themes: { system: 'System', light: 'Light', dark: 'Dark' },
 		practice: 'Practice',
 		renderer: 'Renderer',
+		view: 'View',
+		views: { falling: 'Falling notes', sheet: 'Sheet', mixed: 'Mixed' },
 		autoHide: 'Hide controls while playing',
 		timelineStyle: 'Timeline',
 		timelineStyles: { detailed: 'Detailed', simple: 'Simple' },
@@ -188,7 +212,22 @@ export const en = {
 		combo: 'Best combo',
 		lastPlayed: 'Last played',
 		removed: 'Removed piece',
-		empty: 'No practice recorded yet.'
+		empty: 'No practice recorded yet.',
+		back: 'Stats',
+		practise: 'Practise',
+		heat: 'Where you struggle · last 30 days',
+		heatEmpty: 'Finish a run or a loop on this piece to see which bars go well and which need work.',
+		heatLegend: 'Red bars had the most mistakes, green ones were clean.',
+		recent: 'Recent sessions',
+		date: 'Date',
+		mode: 'Mode',
+		reset: 'Reset stats',
+		resetConfirm:
+			'Delete all {n} practice sessions of “{title}”? Time, scores and the heat map are removed for good.',
+		deleteSession: 'Delete session',
+		deleteSessionConfirm: 'Delete the {date} session ({time})? This cannot be undone.',
+		deleted: 'Stats deleted',
+		deleteFailed: 'Could not delete: {error}'
 	},
 	sync: {
 		title: 'Shared library',
@@ -243,6 +282,7 @@ export const en = {
 		dismiss: 'Dismiss',
 		cancel: 'Cancel',
 		confirm: 'Confirm',
+		delete: 'Delete',
 		ok: 'OK',
 		close: 'Close',
 		notFound: 'Not found'

@@ -10,6 +10,8 @@ export interface PracticeEntry {
 	score: number | null;
 	maxCombo: number | null;
 	mastery: number | null;
+	/** Per-bar results of the session's finished runs: `[bar index, ok, total]`. */
+	bars?: [number, number, number][] | null;
 }
 
 export interface PieceStats {
@@ -65,4 +67,19 @@ export function practiceStats(entries: PracticeEntry[], today: string) {
 		streak,
 		pieces: [...pieces.values()].sort((a, b) => b.seconds - a.seconds)
 	};
+}
+
+/** Adds up one piece's per-bar results from `sinceDay` on: bar index → [ok, total]. */
+export function pieceHeat(entries: PracticeEntry[], scoreId: string, sinceDay: string) {
+	const out = new Map<number, [number, number]>();
+	for (const e of entries) {
+		if (e.scoreId !== scoreId || e.day < sinceDay) continue;
+		for (const [bar, ok, total] of e.bars ?? []) {
+			const c = out.get(bar) ?? [0, 0];
+			c[0] += ok;
+			c[1] += total;
+			out.set(bar, c);
+		}
+	}
+	return out;
 }

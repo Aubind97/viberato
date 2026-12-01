@@ -2,6 +2,9 @@
 	import { resolve } from '$app/paths';
 	import { account, fetchPractice } from '#lib/account.svelte.ts';
 	import Badge from '#lib/components/Badge.svelte';
+	import Stars from '#lib/components/Stars.svelte';
+	import { stars } from '#lib/core/scoring.ts';
+	import { CATEGORY_ICONS } from '#lib/options.ts';
 	import PracticeCalendar from '#lib/components/PracticeCalendar.svelte';
 	import { exerciseById, isExercise } from '#lib/core/exercises.ts';
 	import { localDay, practiceStats, type PieceStats, type PracticeEntry } from '#lib/core/stats.ts';
@@ -15,7 +18,8 @@
 	let titles = $state(new Map<string, string>());
 
 	const stats = $derived(entries && practiceStats(entries, today));
-	const hours = (s: number) => (s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
+	const hours = (s: number) =>
+		s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
 
 	$effect(() => {
 		if (!account.name) return;
@@ -92,8 +96,12 @@
 					<tr class="border-t border-border">
 						<td class="p-3 font-semibold">
 							{#if title}
-								<a class="group flex items-center gap-3" href={resolve('/practice/[id]', { id: p.scoreId })}>
-									{#if !exercise}<Badge {title} size={32} />{/if}
+								<a class="group flex items-center gap-3" href={resolve('/stats/[id]', { id: p.scoreId })}>
+									<Badge
+										title={exercise ? exercise.category : title}
+										icon={exercise && CATEGORY_ICONS[exercise.category]}
+										size={32}
+									/>
 									<span class="flex flex-col">
 										<span class="group-hover:underline">{title}</span>
 										{#if exercise}
@@ -109,9 +117,13 @@
 						</td>
 						<td class="p-3 font-mono">{hours(p.seconds)}</td>
 						<td class="p-3 font-mono">{p.bestScore?.toLocaleString() ?? '–'}</td>
-						<td class="p-3 font-mono"
-							>{p.bestMastery === null ? '–' : `${Math.round(p.bestMastery * 100)}%`}</td
-						>
+						<td class="p-3 font-mono">
+							{#if p.bestMastery === null}–{:else}
+								<span class="flex flex-col gap-0.5"
+									>{Math.round(p.bestMastery * 100)}%<Stars value={stars(p.bestMastery)} size={11} /></span
+								>
+							{/if}
+						</td>
 						<td class="p-3 font-mono">{p.maxCombo ?? '–'}</td>
 						<td class="p-3 text-muted">{new Date(p.lastPlayed).toLocaleDateString()}</td>
 					</tr>

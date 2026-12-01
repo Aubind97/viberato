@@ -17,7 +17,8 @@
 	import { addSection } from '#lib/core/edit.ts';
 	import { exerciseById } from '#lib/core/exercises.ts';
 	import { PART, type Score } from '#lib/core/score.ts';
-	import type { RunStats } from '#lib/core/scoring.ts';
+	import { barHeat, type BarHeat, type RunStats } from '#lib/core/scoring.ts';
+	import RunRecap from '#lib/components/RunRecap.svelte';
 	import { db, loadScore, saveScore } from '#lib/db.ts';
 	import { Engine } from '#lib/engine.svelte.ts';
 	import { practiceGestures } from '#lib/gestures.ts';
@@ -27,6 +28,8 @@
 	import {
 		handOptions,
 		modeOptions,
+		viewOptions,
+		CATEGORY_ICONS,
 		sensitivityOptions,
 		wrongNotesOptions,
 		type Hands
@@ -41,6 +44,11 @@
 	let host: HTMLDivElement;
 	let score = $state<Score | null>(null);
 	let missing = $state(false);
+	/** End-of-piece recap; its heat map tints the timeline while it is open. */
+	let recap = $state<{ run: RunStats; heat: BarHeat[]; mode: string; sensitivity: string } | null>(null);
+	$effect(() => {
+		if (engine.ui.playing) recap = null;
+	});
 	let controls = $state(true);
 	let idleTimer: ReturnType<typeof setTimeout> | undefined;
 	let sectionOpen = $state(false);
@@ -64,7 +72,16 @@
 			const progress = exercise ? null : await db.progress.get(id);
 			if (progress && progress.position < engine.prepared!.duration - 1) engine.seek(progress.position);
 			if (outOfRange) toast(t('practice.outOfRange', { n: outOfRange }), 'warning', 6000);
-			const onRun = (r: RunStats) =>
+			const onRun = (r: RunStats, bars: Map<number, [number, number]>, pieceEnd: boolean) => {
+				if (pieceEnd) {
+					recap = {
+						run: r,
+						heat: barHeat(bars, engine.barTimes(), engine.prepared!.duration),
+						mode: prefs.mode,
+						sensitivity: prefs.sensitivity
+					};
+					return;
+				}
 				toast(
 					t('score.runDone', {
 						score: r.score.toLocaleString(),
@@ -74,6 +91,7 @@
 					'success',
 					5000
 				);
+			};
 			engine.onRun.add(onRun);
 			const stopTracking = trackPractice(id, engine);
 			const offGestures = practiceGestures(host, engine, {
@@ -157,7 +175,12 @@
 				<a class="icon-btn" href={resolve(exercise ? '/exercises' : '/')} aria-label={t('practice.back')}
 					><Icon name="back" /></a
 				>
-				<Badge title={score.title} size={32} vt="badge-{id}" />
+				<Badge
+					title={exercise?.category ?? score.title}
+					icon={exercise && CATEGORY_ICONS[exercise.category]}
+					size={32}
+					vt="badge-{id}"
+				/>
 				<span class="max-w-[40vw] truncate font-semibold">{score.title}</span>
 			</div>
 			<div class="pointer-events-auto flex items-center gap-2">
@@ -213,11 +236,11 @@
 				>
 					<Icon name="restart" size={18} />
 				</button>
-				<div class="w-72">
+				<div class="w-64">
 					<Segmented size="sm" label={t('practice.mode')} options={modeOptions} bind:value={prefs.mode} />
 				</div>
 				{#if prefs.mode !== 'listen'}
-					<div class="w-72">
+					<div class="w-64">
 						<Segmented
 							size="sm"
 							label={t('practice.hands')}
@@ -228,6 +251,21 @@
 				{/if}
 
 				<div class="ml-auto flex items-center gap-2">
+					<div class="flex rounded-full bg-surface-2 p-1" role="radiogroup" aria-label={t('settings.view')}>
+						{#each viewOptions as o (o.value)}
+							<button
+								class="flex size-8 items-center justify-center rounded-full transition-colors {prefs.view ===
+								o.value
+									? 'bg-surface text-ink shadow-sm'
+									: 'text-muted hover:text-ink'}"
+								role="radio"
+								aria-checked={prefs.view === o.value}
+								aria-label={o.label}
+								title={o.label}
+								onclick={() => (prefs.view = o.value)}><Icon name={o.icon} size={18} /></button
+							>
+						{/each}
+					</div>
 					<Popover.Root>
 						<Popover.Trigger class="pill-ghost h-9 font-mono"
 							>{Math.round(prefs.speed * 100)}%</Popover.Trigger
@@ -246,6 +284,9 @@
 									step={0.5}
 									format={(v) => `${v}s`}
 								/>
+								{#if prefs.view === 'mixed'}
+									<Range label={t('practice.notesOpacity')} bind:value={prefs.notesOpacity} min={0.1} />
+								{/if}
 							</Popover.Content>
 						</Popover.Portal>
 					</Popover.Root>
@@ -327,6 +368,24 @@
 				</div>
 			</div>
 			<Timeline {engine} sections={score.sections} simple={prefs.timeline === 'simple'} />
+		</div>
+	{/if}
+
+	{#if recap}
+		<div class="absolute inset-x-0 top-20 z-20 flex justify-center">
+			<RunRecap
+				run={recap.run}
+				heat={recap.heat}
+				prepared={engine.prepared!}
+				mode={recap.mode}
+				sensitivity={recap.sensitivity}
+				onClose={() => (recap = null)}
+				onAgain={() => {
+					recap = null;
+					engine.seek(engine.loop?.[0] ?? 0);
+					void engine.play();
+				}}
+			/>
 		</div>
 	{/if}
 

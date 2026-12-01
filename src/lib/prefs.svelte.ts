@@ -1,4 +1,8 @@
 import type { Mode, Sensitivity, WrongNotes } from './core/practice';
+import type { View } from './core/renderer';
+
+/** `auto`: by mastery when logged in, else by name. */
+export type LibrarySort = 'auto' | 'name' | 'mastery' | 'difficulty' | 'duration';
 import { PART } from './core/score';
 import { db } from './db';
 import { watch } from './log';
@@ -20,6 +24,10 @@ const DEFAULTS = {
 	showBeats: true,
 	showPedal: true,
 	showNoteNames: true,
+	view: 'falling' as View,
+	librarySort: 'auto' as LibrarySort,
+	/** Mixed view: opacity of the written notes over the duration bars. */
+	notesOpacity: 1,
 	secondsPerScreen: 3,
 	autoVolume: 0.8,
 	guideVolume: 0,

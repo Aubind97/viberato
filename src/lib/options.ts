@@ -1,6 +1,7 @@
 import type { Snap } from './core/edit';
 import { SNAPS } from './core/edit';
 import type { Mode, Sensitivity, WrongNotes } from './core/practice';
+import type { View } from './core/renderer';
 import type { Brush, Tool } from './editor-gestures';
 import { t, type TKey } from './i18n';
 import type { ThemeChoice } from './theme';
@@ -15,6 +16,17 @@ export const modeOptions = opts<Mode>(['listen', 'wait', 'playAlong'], 'practice
 export const handOptions = opts<Hands>(['left', 'both', 'right'], 'parts');
 export const sensitivityOptions = opts<Sensitivity>(['relaxed', 'normal', 'strict'], 'sensitivity');
 export const wrongNotesOptions = opts<WrongNotes>(['alert', 'force'], 'wrongNotes');
+export const viewOptions = opts<View>(['falling', 'sheet', 'mixed'], 'settings.views').map((o) => ({
+	...o,
+	icon: o.value
+}));
+/** Badge icon per exercise category. */
+export const CATEGORY_ICONS = {
+	fiveFinger: 'hand',
+	scales: 'scale',
+	arpeggios: 'arpeggio',
+	chords: 'library'
+} as const;
 export const themeOptions = opts<ThemeChoice>(['system', 'light', 'dark'], 'settings.themes');
 export const timelineOptions = opts<'detailed' | 'simple'>(['detailed', 'simple'], 'settings.timelineStyles');
 export const partOptions = opts(['1', '2', '0'], 'part');

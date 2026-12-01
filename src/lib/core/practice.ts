@@ -60,7 +60,7 @@ export class WaitMatcher {
 		readonly chords: Chord[],
 		private o: PracticeOptions,
 		private beatSeconds: (t: number) => number,
-		private onChord?: (clean: boolean) => void
+		private onChord?: (clean: boolean, start: number) => void
 	) {}
 
 	get current(): Chord | undefined {
@@ -103,7 +103,7 @@ export class WaitMatcher {
 	update(t: number): number | null {
 		for (let c = this.current; c; c = this.current) {
 			if (this.satisfied(c)) {
-				this.onChord?.(this.clean);
+				this.onChord?.(this.clean, c.start);
 				this.index++;
 				this.struck.clear();
 				this.clean = true;

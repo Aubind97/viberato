@@ -314,7 +314,7 @@ export class FallingNotesRenderer implements Renderer {
 			const s = this.lines.next();
 			Object.assign(s, { x: k.x, y: 0, width: 1, height: this.hitY, tint: c['line-octave'], alpha: 1 });
 		}
-		const p = this.prepared;
+		const p = f.view === 'falling' ? this.prepared : null;
 		if (p) {
 			for (
 				let i = f.showBeats ? lowerBound(p.beats, bottom, (b) => b.time) : p.beats.length;

@@ -47,6 +47,16 @@ export async function fetchPractice(): Promise<PracticeEntry[]> {
 	return (await res.json()).entries;
 }
 
+/** Deletes some practice sessions, or every session of one piece. */
+export async function deletePractice(what: { ids: string[] } | { scoreId: string }) {
+	const res = await fetch(api('practice'), {
+		method: 'DELETE',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(what)
+	});
+	if (!res.ok) throw new Error(`practice ${res.status}`);
+}
+
 /** Records time spent practising a piece and its best scored run, while logged in. */
 export function trackPractice(scoreId: string, engine: Engine): () => void {
 	const start = (): PracticeEntry => ({
@@ -65,7 +75,8 @@ export function trackPractice(scoreId: string, engine: Engine): () => void {
 	let dirty = false;
 
 	const flush = () => {
-		if (!account.name || entry.seconds < MIN_SECONDS || !dirty) return;
+		// Short visits are skipped, unless they finished a scored run (short exercises).
+		if (!account.name || !dirty || (entry.seconds < MIN_SECONDS && entry.score === null)) return;
 		dirty = false;
 		fetch(api('practice'), {
 			method: 'PUT',
@@ -90,9 +101,15 @@ export function trackPractice(scoreId: string, engine: Engine): () => void {
 		entry.speed = prefs.speed;
 	}, 1000);
 	const periodic = setInterval(flush, FLUSH_MS);
-	const onRun = (r: RunStats) => {
-		if (entry.score !== null && r.score <= entry.score) return;
-		Object.assign(entry, { score: r.score, maxCombo: r.maxCombo, mastery: r.mastery });
+	const onRun = (r: RunStats, bars: Map<number, [number, number]>) => {
+		const merged = new Map((entry.bars ?? []).map(([i, ok, total]) => [i, [ok, total]]));
+		for (const [i, [ok, total]] of bars) {
+			const c = merged.get(i) ?? [0, 0];
+			merged.set(i, [c[0] + ok, c[1] + total]);
+		}
+		entry.bars = [...merged].map(([i, [ok, total]]) => [i, ok, total]);
+		if (entry.score === null || r.score > entry.score)
+			Object.assign(entry, { score: r.score, maxCombo: r.maxCombo, mastery: r.mastery });
 		dirty = true;
 		flush();
 	};

@@ -3,7 +3,8 @@
 	import type { Engine } from '#lib/engine.svelte.ts';
 	import { duration as fmt } from '#lib/format.ts';
 	import { t as tr } from '#lib/i18n.ts';
-	import { readRenderColors, onThemeChange } from '#lib/theme.ts';
+	import { drawMinimap as paintMinimap } from '#lib/minimap.ts';
+	import { onThemeChange } from '#lib/theme.ts';
 	import { onMount } from 'svelte';
 
 	let {
@@ -38,23 +39,7 @@
 	const pct = (t: number) => `${(100 * t) / d}%`;
 
 	function drawMinimap() {
-		const p = engine.prepared;
-		if (!p || !canvas) return;
-		const w = (canvas.width = canvas.clientWidth * devicePixelRatio);
-		const h = (canvas.height = canvas.clientHeight * devicePixelRatio);
-		const g = canvas.getContext('2d')!;
-		const c = readRenderColors();
-		const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
-		const span = Math.max(12, p.maxPitch - p.minPitch + 1);
-		g.clearRect(0, 0, w, h);
-		for (const n of p.notes) {
-			g.fillStyle = hex(
-				n.part === PART.left ? c['note-left'] : n.part === PART.right ? c['note-right'] : c['note-ignore']
-			);
-			const x = (n.start / d) * w;
-			const y = h - ((n.pitch - p.minPitch + 1) / span) * h;
-			g.fillRect(x, y, Math.max(1, ((n.end - n.start) / d) * w), Math.max(1.5, h / span));
-		}
+		if (engine.prepared && canvas) paintMinimap(canvas, engine.prepared);
 	}
 
 	onMount(() => {

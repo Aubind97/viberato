@@ -10,6 +10,7 @@
 	import { applyMerge, exportLibrary, previewImport, replaceLibrary } from '#lib/library-io.svelte.ts';
 	import {
 		modeOptions,
+		viewOptions,
 		sensitivityOptions,
 		themeOptions,
 		timelineOptions,
@@ -95,6 +96,7 @@
 
 	<p class="mt-8 mb-2 label">{t('settings.renderer')}</p>
 	<div class="flex flex-col gap-4 card p-4">
+		<Segmented title label={t('settings.view')} options={viewOptions} bind:value={prefs.view} />
 		<Toggle label={t('settings.autoHide')} bind:checked={prefs.autoHide} />
 		<Segmented
 			title

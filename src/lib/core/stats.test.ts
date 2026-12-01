@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { addDays, practiceStats, type PracticeEntry } from './stats';
+import { addDays, pieceHeat, practiceStats, type PracticeEntry } from './stats';
 
 const e = (day: string, scoreId: string, seconds: number, score: number | null = null): PracticeEntry => ({
 	id: `${day}${scoreId}${seconds}`,
@@ -37,5 +37,28 @@ describe('practiceStats', () => {
 	it('steps days across month ends', () => {
 		expect(addDays('2026-02-28', 1)).toBe('2026-03-01');
 		expect(addDays('2026-01-01', -1)).toBe('2025-12-31');
+	});
+});
+
+describe('pieceHeat', () => {
+	it('adds up one piece’s bar results since a day', () => {
+		const bars = (b: [number, number, number][]) => b;
+		const entries = [
+			{ ...e('2026-10-01', 'a', 60), bars: bars([[0, 1, 1]]) },
+			{
+				...e('2026-11-20', 'a', 60),
+				bars: bars([
+					[0, 1, 2],
+					[3, 0, 1]
+				])
+			},
+			{ ...e('2026-11-25', 'a', 60), bars: bars([[0, 2, 2]]) },
+			{ ...e('2026-11-25', 'b', 60), bars: bars([[0, 0, 5]]) },
+			e('2026-11-26', 'a', 60)
+		];
+		expect([...pieceHeat(entries, 'a', '2026-11-01')]).toEqual([
+			[0, [3, 4]],
+			[3, [0, 1]]
+		]);
 	});
 });

@@ -132,3 +132,70 @@
 ::view-transition-new(root) {
 	animation-duration: 180ms;
 }
+
+/* Sheet and mixed views (src/lib/renderers/sheet.ts): VexFlow draws in currentColor. */
+.staff-host {
+	position: absolute;
+	inset: 0 0 auto 0;
+	overflow: hidden;
+	pointer-events: none;
+	background: var(--roll-bg);
+	color: var(--ink);
+}
+.staff-view {
+	position: absolute;
+	inset: 0;
+}
+.staff-view > div {
+	position: absolute;
+	top: 0;
+	left: 0;
+}
+.staff-page {
+	transition: transform 0.25s ease;
+}
+.staff-cursor {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 16px;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.staff-view .expected :is(path, text) {
+	fill: var(--accent);
+	stroke: var(--accent-ink);
+	stroke-width: 1.5px;
+}
+.staff-header {
+	background: var(--roll-bg);
+	height: 100%;
+}
+.staff-hitline {
+	position: absolute;
+	height: 100%;
+	width: 2px;
+	background: var(--hitline);
+}
+.staff-strip svg > :not(.staff-bars) {
+	opacity: var(--notes-opacity, 1);
+}
+.staff-bars rect.bar-right {
+	fill: var(--note-right);
+}
+.staff-bars rect.bar-left {
+	fill: var(--note-left);
+	opacity: 0.35;
+}
+.staff-bars .bar-label {
+	font: 600 7px var(--font-sans);
+	dominant-baseline: central;
+	stroke: none;
+	fill: var(--accent-ink);
+}
+.staff-bars .label-left {
+	fill: var(--ink);
+}
+.staff-strip.no-names .bar-label {
+	display: none;
+}

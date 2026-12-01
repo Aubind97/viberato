@@ -133,5 +133,21 @@ describe('server', () => {
 		await put(bob, [entry('x', 999)]);
 		expect(await get(ann)).toEqual([entry('x', 120)]);
 		expect(await get(bob)).toEqual([]);
+		const bars = [[0, 3, 4]];
+		await put(ann, [{ ...entry('x', 180), bars }]);
+		expect((await get(ann))[0].bars).toEqual(bars);
+		expect((await put(ann, [{ ...entry('x'), bars: [[0, 5, 4]] }])).status).toBe(400);
+		expect((await put(ann, [{ ...entry('x'), bars: [[0, -1, 4]] }])).status).toBe(400);
+
+		const del = (cookie: string, body: unknown) =>
+			s.call('/api/practice', { method: 'DELETE', headers: { cookie }, body: JSON.stringify(body) });
+		await put(ann, [entry('y'), { ...entry('z'), scoreId: 'other' }]);
+		await put(bob, [entry('b')]);
+		expect((await del(ann, {})).status).toBe(400);
+		await del(ann, { ids: ['y', 'b'] });
+		expect((await get(ann)).map((e: { id: string }) => e.id).sort()).toEqual(['x', 'z']);
+		expect(await get(bob)).toHaveLength(1);
+		await del(ann, { scoreId: entry('x').scoreId });
+		expect((await get(ann)).map((e: { id: string }) => e.id)).toEqual(['z']);
 	});
 });

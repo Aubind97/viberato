@@ -43,6 +43,9 @@ export function openDb(path: string) {
 		mastery REAL
 	)`);
 	db.run('CREATE INDEX IF NOT EXISTS practice_user ON practice (user_id, started_at)');
+	// Per-bar results, JSON `[bar, ok, total][]`; added after the first release.
+	const columns = db.query<{ name: string }, []>('PRAGMA table_info(practice)').all();
+	if (!columns.some((c) => c.name === 'bars')) db.run('ALTER TABLE practice ADD COLUMN bars TEXT');
 	return db;
 }
 
@@ -53,6 +56,15 @@ const isStr = (v: unknown, max: number): v is string =>
 	typeof v === 'string' && v.length > 0 && v.length <= max;
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 const isNumOrNull = (v: unknown) => v === null || isNum(v);
+const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+const validBars = (v: unknown) =>
+	v === undefined ||
+	v === null ||
+	(Array.isArray(v) &&
+		v.length <= 5000 &&
+		v.every(
+			(b) => Array.isArray(b) && b.length === 3 && b.every(isCount) && (b[1] as number) <= (b[2] as number)
+		));
 
 function validEntry(e: unknown): e is PracticeEntry {
 	const x = e as Record<string, unknown>;
@@ -69,7 +81,8 @@ function validEntry(e: unknown): e is PracticeEntry {
 		isNum(x.speed) &&
 		isNumOrNull(x.score) &&
 		isNumOrNull(x.maxCombo) &&
-		isNumOrNull(x.mastery)
+		isNumOrNull(x.mastery) &&
+		validBars(x.bars)
 	);
 }
 
@@ -111,17 +124,22 @@ export function createHandler(db: Database, staticDir: string) {
 		WHERE token_hash = $hash AND expires_at > $now`
 	);
 	const dropSession = db.query('DELETE FROM sessions WHERE token_hash = $hash');
-	const userPractice = db.query<PracticeEntry, { userId: number }>(
+	const userPractice = db.query<Omit<PracticeEntry, 'bars'> & { bars: string | null }, { userId: number }>(
 		`SELECT id, score_id AS scoreId, day, started_at AS startedAt, seconds, mode, speed, score,
-		max_combo AS maxCombo, mastery FROM practice WHERE user_id = $userId ORDER BY started_at`
+		max_combo AS maxCombo, mastery, bars FROM practice WHERE user_id = $userId ORDER BY started_at`
 	);
 	const upsertPractice = db.query(
-		`INSERT INTO practice (id, user_id, score_id, day, started_at, seconds, mode, speed, score, max_combo, mastery)
-		VALUES ($id, $userId, $scoreId, $day, $startedAt, $seconds, $mode, $speed, $score, $maxCombo, $mastery)
+		`INSERT INTO practice (id, user_id, score_id, day, started_at, seconds, mode, speed, score, max_combo, mastery, bars)
+		VALUES ($id, $userId, $scoreId, $day, $startedAt, $seconds, $mode, $speed, $score, $maxCombo, $mastery, $bars)
 		ON CONFLICT (id) DO UPDATE SET seconds = excluded.seconds, score = excluded.score,
-		max_combo = excluded.max_combo, mastery = excluded.mastery
+		max_combo = excluded.max_combo, mastery = excluded.mastery, bars = excluded.bars
 		WHERE practice.user_id = excluded.user_id`
 	);
+	const dropPractice = db.query('DELETE FROM practice WHERE user_id = $userId AND id = $id');
+	const dropPiecePractice = db.query('DELETE FROM practice WHERE user_id = $userId AND score_id = $scoreId');
+	const deletePractice = db.transaction((userId: number, ids: string[]) => {
+		for (const id of ids) dropPractice.run({ userId, id });
+	});
 	const savePractice = db.transaction((userId: number, entries: PracticeEntry[]) => {
 		for (const e of entries)
 			upsertPractice.run({
@@ -135,7 +153,8 @@ export function createHandler(db: Database, staticDir: string) {
 				speed: e.speed,
 				score: e.score,
 				maxCombo: e.maxCombo,
-				mastery: e.mastery
+				mastery: e.mastery,
+				bars: e.bars ? JSON.stringify(e.bars) : null
 			});
 	});
 
@@ -196,7 +215,20 @@ export function createHandler(db: Database, staticDir: string) {
 	async function practice(req: Request): Promise<Response> {
 		const user = userOf(req);
 		if (!user) return json({ error: 'Not logged in' }, { status: 401 });
-		if (req.method === 'GET') return json({ entries: userPractice.all({ userId: user.id }) });
+		if (req.method === 'GET')
+			return json({
+				entries: userPractice
+					.all({ userId: user.id })
+					.map((r) => ({ ...r, bars: r.bars ? JSON.parse(r.bars) : undefined }))
+			});
+		if (req.method === 'DELETE') {
+			const body = (await req.json().catch(() => null)) as { ids?: unknown; scoreId?: unknown } | null;
+			if (isStr(body?.scoreId, 64)) dropPiecePractice.run({ userId: user.id, scoreId: body.scoreId });
+			else if (Array.isArray(body?.ids) && body.ids.length <= 500 && body.ids.every((i) => isStr(i, 64)))
+				deletePractice(user.id, body.ids);
+			else return json({ error: 'Give ids or a scoreId' }, { status: 400 });
+			return json({ deleted: true });
+		}
 		if (req.method !== 'PUT') return json({ error: 'Method not allowed' }, { status: 405 });
 		const body = (await req.json().catch(() => null)) as { entries?: unknown } | null;
 		const entries = body?.entries;

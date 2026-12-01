@@ -10,9 +10,9 @@ import {
 	type Feedback,
 	type PracticeOptions
 } from './core/practice';
-import { ScoreKeeper, WaitScorer, type RunStats } from './core/scoring';
+import { ScoreKeeper, WaitScorer, barCounts, type RunStats } from './core/scoring';
 import { lowerBound, prepare, type PlayNote, type Prepared } from './core/prepare';
-import type { Frame, KeyState } from './core/renderer';
+import type { Frame, KeyState, Renderer, View } from './core/renderer';
 import { PART, type Score } from './core/score';
 import { midiOutput, playMyNotes, playableRange } from './inputs/midi.svelte';
 import { prefs } from './prefs.svelte';
@@ -36,8 +36,8 @@ export class Engine {
 	matcher: WaitMatcher | null = null;
 	keeper: ScoreKeeper | null = null;
 	waitScore: WaitScorer | null = null;
-	/** Called when a scored run ends (loop wrap or end of piece). */
-	readonly onRun = new Set<(r: RunStats) => void>();
+	/** Called when a scored run ends (loop wrap or end of piece), with its per-bar results. */
+	readonly onRun = new Set<(r: RunStats, bars: Map<number, [number, number]>, pieceEnd: boolean) => void>();
 	loop = $state.raw<[number, number] | null>(null);
 	secondsPerScreen = prefs.secondsPerScreen;
 	range: [number, number] = playableRange();
@@ -76,10 +76,17 @@ export class Engine {
 	velocity = 0;
 
 	private destroyed = false;
+	/** Sheet or mixed view, drawn in `staffHost` above the keyboard. */
+	private staff: Renderer | null = null;
+	private view: View = 'falling';
+	private staffHost = document.createElement('div');
 
 	async mount(el: HTMLElement) {
 		await this.renderer.mount(el);
 		if (this.destroyed) return;
+		this.staffHost.className = 'staff-host';
+		this.staffHost.hidden = true;
+		el.append(this.staffHost);
 		this.cleanups.push(
 			inputs.on((e) => this.onInput(e)),
 			onThemeChange(() => this.renderer.retheme())
@@ -97,6 +104,7 @@ export class Engine {
 		this.silence();
 		this.cleanups.forEach((c) => c());
 		this.renderer.destroy();
+		this.staff?.destroy();
 	}
 
 	/** Loads a score; returns how many played notes fall outside the keyboard range. */
@@ -105,6 +113,7 @@ export class Engine {
 		this.prepared = prepare(score);
 		this.range = this.listenOnly ? PIANO_RANGE : playableRange();
 		this.renderer.setScore(this.prepared, this.range);
+		this.staff?.setScore(this.prepared, this.range, score);
 		const [lo, hi] = this.range;
 		this.configure();
 		return this.prepared.notes.filter((n) => n.part !== PART.ignore && (n.pitch < lo || n.pitch > hi)).length;
@@ -132,7 +141,7 @@ export class Engine {
 						chords(p, o),
 						o,
 						(t) => this.beatSeconds(t),
-						(clean) => this.waitScore?.chord(clean)
+						(clean, start) => this.waitScore?.chord(clean, start)
 					)
 				: null;
 		this.matcher?.seek(this.clock.time());
@@ -204,6 +213,11 @@ export class Engine {
 		return best;
 	}
 
+	/** Start time of each bar. */
+	barTimes(): number[] {
+		return (this.prepared?.beats ?? []).filter((b) => b.bar).map((b) => b.time);
+	}
+
 	/** Sets the range to `n` bars from the bar nearest the playhead. */
 	loopBars(n: number) {
 		const bars = (this.prepared?.beats ?? []).filter((b) => b.bar).map((b) => b.time);
@@ -216,6 +230,21 @@ export class Engine {
 		if (this.clock.playing) this.pause();
 		this.velocity = 0;
 		this.seek(this.clock.time() + dt);
+	}
+
+	private async setView(view: View) {
+		this.view = view;
+		this.staff?.destroy();
+		this.staff = null;
+		this.staffHost.hidden = view === 'falling';
+		if (view === 'falling') return;
+		const { SheetRenderer, MixedRenderer } = await import('./renderers/sheet');
+		if (this.destroyed || this.view !== view) return;
+		const r = view === 'sheet' ? new SheetRenderer() : new MixedRenderer();
+		await r.mount(this.staffHost);
+		if (this.destroyed || this.view !== view) return r.destroy();
+		if (this.prepared && this.score) r.setScore(this.prepared, this.range, this.score);
+		this.staff = r;
 	}
 
 	private startCountIn(start: number) {
@@ -304,13 +333,13 @@ export class Engine {
 		let t = this.clock.time();
 		if (this.clock.playing && this.countInUntil === null) {
 			if (this.loop && t >= this.loop[1]) {
-				this.endRun(this.loop[1]);
+				this.endRun(this.loop[1], false);
 				if (!prefs.repeatRange) this.pause();
 				this.seek(this.loop[0]);
 				if (prefs.repeatRange && prefs.countIn) this.startCountIn(this.loop[0]);
 				t = this.clock.time();
 			} else if (t >= p.duration) {
-				this.endRun(p.duration);
+				this.endRun(p.duration, true);
 				this.pause();
 				this.seek(p.duration);
 				t = p.duration;
@@ -334,7 +363,10 @@ export class Engine {
 			this.schedule(t);
 		}
 
-		this.computeKeys(t, waiting);
+		const expected = this.computeKeys(t, waiting);
+		const view = this.listenOnly ? 'falling' : prefs.view;
+		if (view !== this.view) void this.setView(view);
+		this.staffHost.style.height = `${this.renderer.hitY}px`;
 		const frame: Frame = {
 			time: t,
 			secondsPerScreen: this.secondsPerScreen,
@@ -346,10 +378,14 @@ export class Engine {
 			loop: this.loop,
 			showBeats: this.listenOnly || prefs.showBeats,
 			showPedal: prefs.showPedal,
-			showNoteNames: prefs.showNoteNames
+			showNoteNames: prefs.showNoteNames,
+			view,
+			notesOpacity: prefs.notesOpacity,
+			expected
 		};
 		this.decorate?.(frame);
 		this.renderer.render(frame);
+		this.staff?.render(frame);
 		for (const cb of this.onFrame) cb(t);
 
 		this.frameTimes.push(performance.now() - start);
@@ -360,15 +396,19 @@ export class Engine {
 		return (this.keeper ?? this.waitScore)?.stats ?? null;
 	}
 
-	private endRun(t: number) {
+	private endRun(t: number, pieceEnd: boolean) {
 		this.keeper?.update(t, true);
 		const stats = this.runStats;
 		if (!stats) return;
 		const r = { ...stats };
-		if (r.hits + r.misses > 0) for (const cb of this.onRun) cb(r);
+		if (r.hits + r.misses === 0) return;
+		const bars = this.barTimes();
+		const counts = barCounts((this.keeper ?? this.waitScore)!.marks, bars);
+		for (const cb of this.onRun) cb(r, counts, pieceEnd);
 	}
 
-	private computeKeys(t: number, waiting: boolean) {
+	/** Sets key states; returns the awaited note indices, if shown. */
+	private computeKeys(t: number, waiting: boolean): number[] | undefined {
 		const keys = this.keys;
 		keys.clear();
 		const p = this.prepared!;
@@ -379,14 +419,15 @@ export class Engine {
 			if (n.end > t && this.autoplays(n, o)) keys.set(n.pitch, 'auto');
 		}
 		const pending = this.matcher?.current;
-		if (pending && (waiting || pending.start - t < 0.25))
-			for (const pitch of pending.pitches) keys.set(pitch, 'expected');
+		const shown = pending && (waiting || pending.start - t < 0.25);
+		if (shown) for (const pitch of pending.pitches) keys.set(pitch, 'expected');
 		for (const pitch of this.held) keys.set(pitch, 'user');
 		const clock = performance.now() / 1000;
 		for (const [pitch, f] of this.flashes) {
 			if (f.until < clock) this.flashes.delete(pitch);
 			else keys.set(pitch, f.kind === 'hit' ? 'hit' : 'wrong');
 		}
+		return shown ? pending.notes.map((n) => n.index) : undefined;
 	}
 
 	private publish(now: number, t: number, waiting: boolean) {
@@ -446,7 +487,7 @@ export class Engine {
 		let fb: Feedback | null = null;
 		if (this.matcher) {
 			fb = this.matcher.noteOn(e.pitch, t);
-			if (fb.kind === 'wrong') this.waitScore?.wrong();
+			if (fb.kind === 'wrong') this.waitScore?.wrong(t);
 		} else if (this.keeper)
 			fb = { kind: this.keeper.noteOn(e.pitch, t) === 'wrong' ? 'wrong' : 'hit', pitch: e.pitch };
 		if (fb) this.flashes.set(e.pitch, { kind: fb.kind, until: performance.now() / 1000 + FLASH });

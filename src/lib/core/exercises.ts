@@ -36,7 +36,7 @@ const single = (pitches: number[], fingers: number[]): Step[] =>
 /** Up then back down, without repeating the top note. */
 const upDown = <T>(xs: T[]) => [...xs, ...xs.slice(0, -1).reverse()];
 
-function toScore(id: string, title: string, level: Exercise['level'], voices: Voice[]): Score {
+function toScore(id: string, title: string, level: Exercise['level'], voices: Voice[], key: string): Score {
 	const notes: Note[] = [];
 	for (const v of voices) {
 		const len = (v.beats ?? 1) * PPQ;
@@ -64,7 +64,7 @@ function toScore(id: string, title: string, level: Exercise['level'], voices: Vo
 		tracks: [{ name: title, instrument: 'piano', channel: 0 }],
 		tempos: [{ tick: 0, bpm: BPM[level] }],
 		timeSignatures: [{ tick: 0, numerator: 4, denominator: 4 }],
-		keySignatures: [],
+		keySignatures: [{ tick: 0, key: key.replace('m', ''), scale: key.endsWith('m') ? 'minor' : 'major' }],
 		sections: [],
 		notes,
 		controls: [],
@@ -169,27 +169,36 @@ const ex = (
 	category: Category,
 	level: Exercise['level'],
 	hands: Hands,
-	make: () => Voice[]
+	make: () => Voice[],
+	key = 'C'
 ): Exercise => ({
 	id: `ex-${id}`,
 	title,
 	category,
 	level,
 	hands,
-	build: () => toScore(`ex-${id}`, title, level, make())
+	build: () => toScore(`ex-${id}`, title, level, make(), key)
 });
 
 export const EXERCISES: Exercise[] = [
 	ex('five-c-rh', 'C position, right hand', 'fiveFinger', 1, 'right', () => fiveFinger('C', 'right')),
 	ex('five-c-lh', 'C position, left hand', 'fiveFinger', 1, 'left', () => fiveFinger('C', 'left')),
 	ex('five-c-both', 'C position, hands together', 'fiveFinger', 1, 'both', () => fiveFinger('C', 'both')),
-	ex('five-g-both', 'G position, hands together', 'fiveFinger', 2, 'both', () => fiveFinger('G', 'both')),
+	ex(
+		'five-g-both',
+		'G position, hands together',
+		'fiveFinger',
+		2,
+		'both',
+		() => fiveFinger('G', 'both'),
+		'G'
+	),
 
 	ex('scale-c-rh', 'C major, right hand', 'scales', 1, 'right', () => scale('C', 'right', 1)),
 	ex('scale-c-lh', 'C major, left hand', 'scales', 1, 'left', () => scale('C', 'left', 1)),
-	ex('scale-g-both', 'G major, hands together', 'scales', 2, 'both', () => scale('G', 'both', 1)),
-	ex('scale-f-rh', 'F major, right hand', 'scales', 2, 'right', () => scale('F', 'right', 1)),
-	ex('scale-am-rh', 'A minor, right hand', 'scales', 2, 'right', () => scale('A', 'right', 1, true)),
+	ex('scale-g-both', 'G major, hands together', 'scales', 2, 'both', () => scale('G', 'both', 1), 'G'),
+	ex('scale-f-rh', 'F major, right hand', 'scales', 2, 'right', () => scale('F', 'right', 1), 'F'),
+	ex('scale-am-rh', 'A minor, right hand', 'scales', 2, 'right', () => scale('A', 'right', 1, true), 'Am'),
 	ex('scale-c-2oct-both', 'C major, 2 octaves, hands together', 'scales', 3, 'both', () =>
 		scale('C', 'both', 2)
 	),
