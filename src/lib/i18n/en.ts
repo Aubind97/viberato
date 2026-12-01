@@ -164,6 +164,7 @@ export const en = {
 		beatLines: 'Beat and bar lines',
 		pedalLane: 'Pedal lane',
 		noteNames: 'Note names',
+		timeSpacing: 'Space notes by time',
 		data: 'Data',
 		exportLibrary: 'Export library',
 		importLibrary: 'Import library',

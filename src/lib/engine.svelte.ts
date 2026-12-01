@@ -381,6 +381,7 @@ export class Engine {
 			showNoteNames: prefs.showNoteNames,
 			view,
 			notesOpacity: prefs.notesOpacity,
+			timeSpacing: prefs.timeSpacing,
 			expected
 		};
 		this.decorate?.(frame);

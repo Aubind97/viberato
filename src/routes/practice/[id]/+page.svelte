@@ -287,6 +287,9 @@
 								{#if prefs.view === 'mixed'}
 									<Range label={t('practice.notesOpacity')} bind:value={prefs.notesOpacity} min={0.1} />
 								{/if}
+								{#if prefs.view !== 'falling'}
+									<Toggle label={t('settings.timeSpacing')} bind:checked={prefs.timeSpacing} />
+								{/if}
 							</Popover.Content>
 						</Popover.Portal>
 					</Popover.Root>

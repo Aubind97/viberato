@@ -115,6 +115,7 @@
 		<Toggle label={t('settings.beatLines')} bind:checked={prefs.showBeats} />
 		<Toggle label={t('settings.pedalLane')} bind:checked={prefs.showPedal} />
 		<Toggle label={t('settings.noteNames')} bind:checked={prefs.showNoteNames} />
+		<Toggle label={t('settings.timeSpacing')} bind:checked={prefs.timeSpacing} />
 	</div>
 
 	<p class="mt-8 mb-2 label">{t('settings.practice')}</p>

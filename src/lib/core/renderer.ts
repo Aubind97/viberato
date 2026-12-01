@@ -20,6 +20,8 @@ export interface Frame {
 	view: View;
 	/** Mixed view: opacity of the written notes over the duration bars, 0–1. */
 	notesOpacity: number;
+	/** Sheet and mixed views: x proportional to time instead of printed spacing. */
+	timeSpacing: boolean;
 	/** Note indices being waited for (Wait mode). */
 	expected?: number[];
 	selection?: ReadonlySet<number>; // note indices (editor)

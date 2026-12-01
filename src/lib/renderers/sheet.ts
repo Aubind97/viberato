@@ -1,6 +1,5 @@
 import {
 	Accidental,
-	BarlineType,
 	Annotation,
 	Beam,
 	Dot,
@@ -31,6 +30,9 @@ const CLEFS = ['treble', 'bass'] as const;
 /** CSS pixels kept clear for the practice page's top bar. */
 const BAR_SPACE = 72;
 const MARGIN = 30;
+/** y of a stave's top and bottom line, relative to the stave's y. */
+const LINES = [new Stave(0, 0, 10).getYForLine(0), new Stave(0, 0, 10).getYForLine(4)] as const;
+const CURSOR_PAD = 12;
 
 interface Drawn {
 	ev: NoteEvent;
@@ -79,6 +81,7 @@ function svgEl(tag: string, attrs: Record<string, string | number>, text?: strin
 }
 
 const timeSig = (m: Measure) => `${m.numerator}/${m.denominator}`;
+const newTime = (n: Notation, i: number) => i === 0 || timeSig(n.measures[i - 1]) !== timeSig(n.measures[i]);
 const tickOf = (m: Measure) => m.tick;
 
 function makeNote(ev: NoteEvent, staff: 0 | 1, voice: number, voices: number): StemmableNote {
@@ -165,6 +168,12 @@ interface Placed {
 	time: boolean;
 }
 
+interface Line {
+	placed: Placed[];
+	/** Pins each note to an x (relative to the note area start) instead of VexFlow's spacing. */
+	place?: (tick: number, noteStartX: number) => number;
+}
+
 /**
  * Draws measures side by side on one grand staff at `y`, and records each event's
  * note-head x in `map` and each note index's elements in `byIndex`.
@@ -172,12 +181,10 @@ interface Placed {
 function drawSystem(
 	ctx: RenderContext,
 	n: Notation,
-	placed: Placed[],
+	{ placed, place }: Line,
 	y: number,
 	toSeconds: (tick: number) => number,
-	ties: { pending: Map<string, StemmableNote> },
-	/** Pins each note to an x (relative to the note area start) instead of VexFlow's spacing. */
-	place?: (tick: number, noteStartX: number) => number
+	ties: { pending: Map<string, StemmableNote> }
 ) {
 	const drawn: Drawn[] = [];
 	const map = new XMap();
@@ -262,6 +269,7 @@ abstract class StaffRenderer implements Renderer {
 	protected prepared: Prepared | null = null;
 	protected byIndex = new Map<number, Element[]>();
 	protected scale = 1;
+	protected timeSpacing = false;
 	private observer?: ResizeObserver;
 	private dirty = true;
 	private highlighted: Element[] = [];
@@ -287,13 +295,14 @@ abstract class StaffRenderer implements Renderer {
 
 	render(f: Frame) {
 		if (!this.n || !this.prepared || !this.el?.clientWidth || !this.el.clientHeight) return;
-		if (this.dirty || this.needsLayout(f)) {
+		if (this.dirty || f.timeSpacing !== this.timeSpacing) {
 			this.dirty = false;
+			this.timeSpacing = f.timeSpacing;
 			this.highlighted = [];
 			this.expectedKey = '';
 			this.root.replaceChildren();
 			try {
-				this.layout(f);
+				this.layout();
 			} catch (e) {
 				// A throw here would stop the engine's frame loop; drop the score instead.
 				this.n = null;
@@ -328,22 +337,19 @@ abstract class StaffRenderer implements Renderer {
 		ctx.scale(this.scale, this.scale);
 		ctx.setFillStyle('currentColor');
 		ctx.setStrokeStyle('currentColor');
-		return { host, ctx, svg: host.querySelector('svg')! };
+		return { host, ctx };
 	}
 
 	protected seconds = (tick: number) => this.prepared!.map.toSeconds(tick);
 
-	protected needsLayout(_f: Frame) {
-		return false;
-	}
-	protected abstract layout(f: Frame): void;
+	protected abstract layout(): void;
 	protected abstract frame(f: Frame): void;
 }
 
 /** A printed-score view: grand-staff systems wrapped to the width, a cursor, and page turns. */
 export class SheetRenderer extends StaffRenderer {
-	private systems: { y: number; t0: number; map: XMap }[] = [];
-	private page!: HTMLElement;
+	protected systems: { y: number; t0: number; map: XMap; drawn: Drawn[] }[] = [];
+	protected page!: HTMLElement;
 	private cursor!: HTMLElement;
 	private current = -1;
 
@@ -355,11 +361,36 @@ export class SheetRenderer extends StaffRenderer {
 		this.scale = Math.min(1.5, Math.max(0.8, free / (SYSTEM_H * 2.1)));
 		const width = w / this.scale - MARGIN - 10;
 		const mins = n.measures.map((m) => Math.max(minWidth(m, n.key) * 1.2, 45 * m.numerator));
+		const lines = this.timeSpacing ? this.timeLines(width, mins) : this.printedLines(width, mins);
+
+		const height = TOP + lines.length * SYSTEM_H;
+		const { host, ctx } = this.context(width + MARGIN + 10, height);
+		this.page = host;
+		this.page.className = 'staff-page';
+		const ties = { pending: new Map<string, StemmableNote>() };
+		this.systems = lines.map((l, i) => {
+			const y = TOP + i * SYSTEM_H;
+			const s = drawSystem(ctx, n, l, y, this.seconds, ties);
+			return { y, t0: this.seconds(n.measures[l.placed[0].index].tick), map: s.map, drawn: s.drawn };
+		});
+		this.byIndex = indexElements(this.systems.flatMap((s) => s.drawn));
+		// Lines narrower than the screen (time spacing, short pieces) sit in the middle.
+		const box = host.querySelector('svg')!.getBBox();
+		this.page.style.left = `${Math.max(0, w / 2 - (box.x + box.width / 2) * this.scale)}px`;
+		this.cursor = document.createElement('div');
+		this.cursor.className = 'staff-cursor';
+		this.page.append(this.cursor);
+		this.current = -1;
+	}
+
+	/** Bars wrapped by their printed width, then each full line justified. */
+	private printedLines(width: number, mins: number[]): Line[] {
+		const n = this.n!;
 		const lines: Placed[][] = [];
 		let line: Placed[] = [];
 		let x = MARGIN;
 		n.measures.forEach((m, i) => {
-			const time = i === 0 || timeSig(n.measures[i - 1]) !== timeSig(m);
+			const time = newTime(n, i);
 			const first = !line.length;
 			const need = mins[i] + headerWidth(m, n.key, first, time) - 10;
 			if (!first && x + need > width) {
@@ -387,139 +418,101 @@ export class SheetRenderer extends StaffRenderer {
 				at += p.width;
 			}
 		});
+		return lines.map((placed) => ({ placed }));
+	}
 
-		const height = TOP + lines.length * SYSTEM_H;
-		const { host, ctx } = this.context(width + MARGIN + 10, height);
-		this.page = host;
-		this.page.className = 'staff-page';
-		const ties = { pending: new Map<string, StemmableNote>() };
-		const drawn: Drawn[] = [];
-		this.systems = lines.map((l, i) => {
-			const y = TOP + i * SYSTEM_H;
-			const s = drawSystem(ctx, n, l, y, this.seconds, ties);
-			drawn.push(...s.drawn);
-			return { y: y - TOP / 2, t0: this.seconds(n.measures[l[0].index].tick), map: s.map };
-		});
-		this.byIndex = indexElements(drawn);
-		this.cursor = document.createElement('div');
-		this.cursor.className = 'staff-cursor';
-		this.cursor.style.height = `${(STAFF_GAP + 60) * this.scale}px`;
-		this.page.append(this.cursor);
-		this.current = -1;
+	/** One px-per-second for the whole piece, so the cursor moves at a constant speed. */
+	private timeLines(width: number, mins: number[]): Line[] {
+		const n = this.n!;
+		const span = (m: Measure) => this.seconds(m.tick + m.ticks) - this.seconds(m.tick);
+		const right = MARGIN + width - 10;
+		// From a barline to its bar's first note.
+		const pad = new Stave(0, 0, 100).getNoteStartX() + 4;
+		const left = (i: number) => MARGIN + headerWidth(n.measures[i], n.key, true, newTime(n, i)) + 4;
+		// The densest bar sets the scale, unless that would push the longest bar off a line.
+		const pps = Math.min(
+			Math.max(...n.measures.map((m, i) => mins[i] / span(m))),
+			(right - left(0)) / Math.max(...n.measures.map(span))
+		);
+		const lines: Line[] = [];
+		for (let i = 0; i < n.measures.length;) {
+			const t0 = this.seconds(n.measures[i].tick);
+			const x0 = left(i);
+			const xAt = (tick: number) => x0 + (this.seconds(tick) - t0) * pps;
+			const end = (m: Measure) => xAt(m.tick + m.ticks);
+			const placed: Placed[] = [];
+			// A time signature only fits at a line start, so a change starts a new line.
+			do {
+				const m = n.measures[i];
+				const x = placed.length ? xAt(m.tick) - pad : MARGIN;
+				placed.push({ index: i, x, width: end(m) - pad - x, clef: !placed.length, time: newTime(n, i) });
+				i++;
+			} while (i < n.measures.length && !newTime(n, i) && end(n.measures[i]) + 10 <= right);
+			// Keeps the line's end on the same time → x slope as its notes.
+			const last = placed.at(-1)!;
+			last.width = end(n.measures[last.index]) + 10 - last.x;
+			lines.push({ placed, place: (tick, start) => xAt(tick) - start });
+		}
+		return lines;
 	}
 
 	protected frame(f: Frame) {
 		let s = this.systems.findLastIndex((x) => x.t0 <= f.time + 1e-6);
 		if (s < 0) s = 0;
 		const sys = this.systems[s];
+		const [first, last] = LINES;
 		if (s !== this.current) {
 			// Keep the current grand staff centred in the visible area.
 			this.current = s;
-			const middle = (sys.y + TOP / 2 + (STAFF_GAP + 40) / 2) * this.scale;
+			const middle = (sys.y + (first + STAFF_GAP + last) / 2) * this.scale;
 			this.page.style.transform = `translateY(${(this.el.clientHeight - BAR_SPACE) / 2 - middle}px)`;
 		}
+		const both = f.dimParts.length !== 1;
+		const top = sys.y + first - CURSOR_PAD + (both || f.dimParts.includes(PART.left) ? 0 : STAFF_GAP);
+		const bottom = sys.y + last + CURSOR_PAD + (both || f.dimParts.includes(PART.right) ? STAFF_GAP : 0);
 		const x = sys.map.at(f.time) * this.scale;
-		this.cursor.style.transform = `translate(${x - 8}px, ${(sys.y + TOP / 2 - 10) * this.scale}px)`;
+		this.cursor.style.height = `${(bottom - top) * this.scale}px`;
+		this.cursor.style.transform = `translate(${x - 8}px, ${top * this.scale}px)`;
 	}
 }
 
-/** Score on one scrolling grand staff; duration bars on each note's line reach a fixed hit line. */
-export class MixedRenderer extends StaffRenderer {
-	private map = new XMap();
-	private strip!: HTMLElement;
-	private hitX = 0;
-	private secondsPerScreen = 0;
-
-	protected needsLayout(f: Frame) {
-		return f.secondsPerScreen !== this.secondsPerScreen;
-	}
-
-	protected layout(f: Frame) {
-		const n = this.n!;
+/** The sheet view with a duration bar and note name behind each note. */
+export class MixedRenderer extends SheetRenderer {
+	protected layout() {
+		super.layout();
 		const p = this.prepared!;
-		const { clientWidth: w, clientHeight: h } = this.el;
-		this.secondsPerScreen = f.secondsPerScreen;
-		this.scale = Math.min(1.6, Math.max(0.8, (h - BAR_SPACE) / (SYSTEM_H + 40)));
-		const header = headerWidth(n.measures[0], n.key, true, true) + 10;
-		// The fixed clefs end on the hit line and hide the music already played.
-		this.hitX = Math.max(w / 3, (MARGIN + header + 20) * this.scale);
-		const pps = (w - this.hitX) / this.scale / f.secondsPerScreen;
-		// x is proportional to time everywhere, so the staff scrolls at a constant speed.
-		// ponytail: time-signature changes after the first bar are not drawn here; draw them above the staff if needed.
-		const pad = new Stave(0, 0, 100).getNoteStartX() + 4;
-		const xAt = (tick: number) => header + this.seconds(tick) * pps;
-		const placed: Placed[] = n.measures.map((m, i) => ({
-			index: i,
-			x: xAt(m.tick),
-			width: xAt(m.tick + m.ticks) - xAt(m.tick),
-			clef: false,
-			time: false
-		}));
-		const x = xAt(n.measures.at(-1)!.tick + n.measures.at(-1)!.ticks);
-		const y = (BAR_SPACE + (h - BAR_SPACE) / 2) / this.scale - SYSTEM_H / 2 + TOP;
-		const { host, ctx, svg } = this.context(x + 40, h / this.scale);
-		this.strip = host;
-		this.strip.className = 'staff-strip';
-		const bars = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-		bars.setAttribute('class', 'staff-bars');
-		svg.prepend(bars);
-		const s = drawSystem(
-			ctx,
-			n,
-			placed,
-			y,
-			this.seconds,
-			{ pending: new Map() },
-			(tick, start) => xAt(tick) + pad - start
-		);
-		this.map = s.map;
-		this.byIndex = indexElements(s.drawn);
-
-		for (const d of s.drawn) {
-			if (d.ev.rest || !(d.note instanceof StaveNote)) continue;
-			const ys = d.note.getYs();
-			d.ev.indices.forEach((index) => {
-				const pn = p.notes.find((x) => x.index === index);
-				const k = d.ev.pitches.indexOf(pn?.pitch ?? -1);
-				if (!pn || k < 0) return;
-				const x0 = this.map.at(pn.start);
-				const width = Math.max(8, this.map.at(pn.end) - x0);
-				const hand = pn.part === PART.left ? 'left' : 'right';
-				bars.append(
-					svgEl('rect', { x: x0, y: ys[k] - 4.5, width, height: 9, rx: 4.5, class: `bar-${hand}` })
-				);
-				if (width >= 24)
+		const bars = svgEl('g', { class: 'staff-bars' });
+		this.page.querySelector('svg')!.prepend(bars);
+		for (const { map, drawn } of this.systems)
+			for (const d of drawn) {
+				if (d.ev.rest || !(d.note instanceof StaveNote)) continue;
+				const ys = d.note.getYs();
+				d.ev.indices.forEach((index) => {
+					const pn = p.notes.find((x) => x.index === index);
+					const k = d.ev.pitches.indexOf(pn?.pitch ?? -1);
+					if (!pn || k < 0) return;
+					// The map clamps to the system end, so a note held past a line break is cut there.
+					const x0 = map.at(pn.start);
+					const width = Math.max(8, map.at(pn.end) - x0);
+					const hand = pn.part === PART.left ? 'left' : 'right';
 					bars.append(
-						svgEl('text', { x: x0 + 10, y: ys[k], class: `bar-label label-${hand}` }, noteName(d.ev.keys[k]))
+						svgEl('rect', { x: x0, y: ys[k] - 4.5, width, height: 9, rx: 4.5, class: `bar-${hand}` })
 					);
-			});
-		}
-
-		// Fixed panel left of the hit line: blank, then the clefs, key and time just before the line.
-		const panel = this.hitX / this.scale - 10;
-		const clefs = header + 10;
-		const head = this.context(panel, h / this.scale);
-		head.host.className = 'staff-header';
-		const staves = CLEFS.map((clef, i) =>
-			new Stave(panel - clefs, y + i * STAFF_GAP, clefs)
-				.addClef(clef)
-				.addKeySignature(n.key)
-				.addTimeSignature(timeSig(n.measures[0]))
-				.setEndBarType(BarlineType.NONE)
-				.setContext(head.ctx)
-		);
-		for (const st of staves) st.draw();
-		new StaveConnector(staves[0], staves[1]).setType('brace').setContext(head.ctx).draw();
-		new StaveConnector(staves[0], staves[1]).setType('singleLeft').setContext(head.ctx).draw();
-		const line = document.createElement('div');
-		line.className = 'staff-hitline';
-		line.style.left = `${this.hitX}px`;
-		this.root.append(line);
+					if (width >= 24)
+						bars.append(
+							svgEl(
+								'text',
+								{ x: x0 + 10, y: ys[k], class: `bar-label label-${hand}` },
+								noteName(d.ev.keys[k])
+							)
+						);
+				});
+			}
 	}
 
 	protected frame(f: Frame) {
-		this.strip.style.setProperty('--notes-opacity', String(f.notesOpacity));
-		this.strip.classList.toggle('no-names', !f.showNoteNames);
-		this.strip.style.transform = `translateX(${this.hitX - this.map.at(f.time) * this.scale}px)`;
+		super.frame(f);
+		this.page.style.setProperty('--notes-opacity', String(f.notesOpacity));
+		this.page.classList.toggle('no-names', !f.showNoteNames);
 	}
 }

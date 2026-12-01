@@ -167,17 +167,7 @@
 	stroke: var(--accent-ink);
 	stroke-width: 1.5px;
 }
-.staff-header {
-	background: var(--roll-bg);
-	height: 100%;
-}
-.staff-hitline {
-	position: absolute;
-	height: 100%;
-	width: 2px;
-	background: var(--hitline);
-}
-.staff-strip svg > :not(.staff-bars) {
+.staff-page svg > :not(.staff-bars) {
 	opacity: var(--notes-opacity, 1);
 }
 .staff-bars rect.bar-right {
@@ -196,6 +186,6 @@
 .staff-bars .label-left {
 	fill: var(--ink);
 }
-.staff-strip.no-names .bar-label {
+.staff-page.no-names .bar-label {
 	display: none;
 }
