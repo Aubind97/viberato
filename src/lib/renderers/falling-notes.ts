@@ -290,9 +290,8 @@ export class FallingNotesRenderer implements Renderer {
 		return part === PART.left ? c['note-left'] : part === PART.right ? c['note-right'] : c['note-ignore'];
 	}
 
-	private label(pitch: number, note: NineSliceSprite, color: number) {
+	private label(text: string, note: NineSliceSprite, color: number) {
 		const l = this.labels.next();
-		const text = pitchClassName(pitch);
 		if (l.text !== text) l.text = text;
 		l.scale.set(Math.min(13, (note.width - 2) / (0.62 * text.length)) / LABEL_FONT);
 		l.tint = luma(color) > 0.6 ? 0x15130e : 0xffffff;
@@ -374,7 +373,8 @@ export class FallingNotesRenderer implements Renderer {
 				const selected = f.selection?.has(n.index);
 				s.tint = selected ? c.selection : this.partColor(n.part);
 				s.alpha = outside ? 0.25 : f.dimParts.includes(n.part) ? 0.35 : 1;
-				if (f.showNoteNames && s.height >= 18 && s.width >= 10) this.label(n.pitch, s, s.tint as number);
+				if (f.showNoteNames && s.height >= 18 && s.width >= 10)
+					this.label(n.finger ? String(n.finger) : pitchClassName(n.pitch), s, s.tint as number);
 			}
 		}
 		this.stats.visibleNotes = this.notes.count;

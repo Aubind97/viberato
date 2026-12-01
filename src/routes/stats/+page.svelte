@@ -3,7 +3,8 @@
 	import { account, fetchPractice } from '#lib/account.svelte.ts';
 	import Badge from '#lib/components/Badge.svelte';
 	import PracticeCalendar from '#lib/components/PracticeCalendar.svelte';
-	import { localDay, practiceStats, type PracticeEntry } from '#lib/core/stats.ts';
+	import { exerciseById, isExercise } from '#lib/core/exercises.ts';
+	import { localDay, practiceStats, type PieceStats, type PracticeEntry } from '#lib/core/stats.ts';
 	import { db } from '#lib/db.ts';
 	import { t } from '#lib/i18n.ts';
 	import { describe } from '#lib/log.ts';
@@ -56,49 +57,66 @@
 			<PracticeCalendar days={stats.days} {today} />
 		</div>
 
+		{@const pieces = stats.pieces.filter((p) => !isExercise(p.scoreId))}
+		{@const drills = stats.pieces.filter((p) => isExercise(p.scoreId))}
 		<p class="mt-8 mb-2 label">{t('stats.pieces')}</p>
-		{#if stats.pieces.length}
-			<div class="overflow-x-auto card">
-				<table class="w-full text-sm">
-					<thead class="text-left text-muted">
-						<tr>
-							<th class="p-3 font-medium">{t('stats.piece')}</th>
-							<th class="p-3 font-medium">{t('stats.time')}</th>
-							<th class="p-3 font-medium">{t('stats.bestScore')}</th>
-							<th class="p-3 font-medium">{t('stats.mastery')}</th>
-							<th class="p-3 font-medium">{t('stats.combo')}</th>
-							<th class="p-3 font-medium">{t('stats.lastPlayed')}</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each stats.pieces as p (p.scoreId)}
-							<tr class="border-t border-border">
-								<td class="p-3 font-semibold">
-									{#if titles.has(p.scoreId)}
-										{@const title = titles.get(p.scoreId)!}
-										<a
-											class="group flex items-center gap-3"
-											href={resolve('/practice/[id]', { id: p.scoreId })}
-											><Badge {title} size={32} /><span class="group-hover:underline">{title}</span></a
-										>
-									{:else}
-										<span class="text-muted">{t('stats.removed')}</span>
-									{/if}
-								</td>
-								<td class="p-3 font-mono">{hours(p.seconds)}</td>
-								<td class="p-3 font-mono">{p.bestScore?.toLocaleString() ?? '–'}</td>
-								<td class="p-3 font-mono"
-									>{p.bestMastery === null ? '–' : `${Math.round(p.bestMastery * 100)}%`}</td
-								>
-								<td class="p-3 font-mono">{p.maxCombo ?? '–'}</td>
-								<td class="p-3 text-muted">{new Date(p.lastPlayed).toLocaleDateString()}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
+		{#if pieces.length}
+			{@render table(pieces, false)}
 		{:else}
 			<p class="text-muted">{t('stats.empty')}</p>
 		{/if}
+		{#if drills.length}
+			<p class="mt-8 mb-2 label">{t('stats.exercises')}</p>
+			{@render table(drills, true)}
+		{/if}
 	{/if}
 </main>
+
+{#snippet table(rows: PieceStats[], exercises: boolean)}
+	<div class="overflow-x-auto card">
+		<table class="w-full text-sm">
+			<thead class="text-left text-muted">
+				<tr>
+					<th class="p-3 font-medium">{t(exercises ? 'stats.exercise' : 'stats.piece')}</th>
+					<th class="p-3 font-medium">{t('stats.time')}</th>
+					<th class="p-3 font-medium">{t('stats.bestScore')}</th>
+					<th class="p-3 font-medium">{t('stats.mastery')}</th>
+					<th class="p-3 font-medium">{t('stats.combo')}</th>
+					<th class="p-3 font-medium">{t('stats.lastPlayed')}</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each rows as p (p.scoreId)}
+					{@const exercise = exerciseById(p.scoreId)}
+					{@const title = exercise?.title ?? titles.get(p.scoreId)}
+					<tr class="border-t border-border">
+						<td class="p-3 font-semibold">
+							{#if title}
+								<a class="group flex items-center gap-3" href={resolve('/practice/[id]', { id: p.scoreId })}>
+									{#if !exercise}<Badge {title} size={32} />{/if}
+									<span class="flex flex-col">
+										<span class="group-hover:underline">{title}</span>
+										{#if exercise}
+											<span class="text-xs font-normal text-muted"
+												>{t(`exercises.categories.${exercise.category}`)}</span
+											>
+										{/if}
+									</span>
+								</a>
+							{:else}
+								<span class="text-muted">{t('stats.removed')}</span>
+							{/if}
+						</td>
+						<td class="p-3 font-mono">{hours(p.seconds)}</td>
+						<td class="p-3 font-mono">{p.bestScore?.toLocaleString() ?? '–'}</td>
+						<td class="p-3 font-mono"
+							>{p.bestMastery === null ? '–' : `${Math.round(p.bestMastery * 100)}%`}</td
+						>
+						<td class="p-3 font-mono">{p.maxCombo ?? '–'}</td>
+						<td class="p-3 text-muted">{new Date(p.lastPlayed).toLocaleDateString()}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+{/snippet}

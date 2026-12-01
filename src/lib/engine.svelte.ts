@@ -10,7 +10,7 @@ import {
 	type Feedback,
 	type PracticeOptions
 } from './core/practice';
-import { ScoreKeeper, type RunStats } from './core/scoring';
+import { ScoreKeeper, WaitScorer, type RunStats } from './core/scoring';
 import { lowerBound, prepare, type PlayNote, type Prepared } from './core/prepare';
 import type { Frame, KeyState } from './core/renderer';
 import { PART, type Score } from './core/score';
@@ -35,6 +35,7 @@ export class Engine {
 	score: Score | null = null;
 	matcher: WaitMatcher | null = null;
 	keeper: ScoreKeeper | null = null;
+	waitScore: WaitScorer | null = null;
 	/** Called when a scored run ends (loop wrap or end of piece). */
 	readonly onRun = new Set<(r: RunStats) => void>();
 	loop = $state.raw<[number, number] | null>(null);
@@ -124,7 +125,16 @@ export class Engine {
 		const p = this.prepared;
 		if (!p) return;
 		const o = this.options;
-		this.matcher = o.mode === 'wait' ? new WaitMatcher(chords(p, o), o, (t) => this.beatSeconds(t)) : null;
+		this.waitScore = o.mode === 'wait' ? new WaitScorer() : null;
+		this.matcher =
+			o.mode === 'wait'
+				? new WaitMatcher(
+						chords(p, o),
+						o,
+						(t) => this.beatSeconds(t),
+						(clean) => this.waitScore?.chord(clean)
+					)
+				: null;
 		this.matcher?.seek(this.clock.time());
 		this.keeper =
 			o.mode === 'playAlong'
@@ -174,6 +184,7 @@ export class Engine {
 		this.clicks = [];
 		this.matcher?.seek(this.clock.time());
 		this.keeper?.reset(this.clock.time());
+		this.waitScore?.reset();
 		this.resync();
 	}
 
@@ -184,8 +195,12 @@ export class Engine {
 	/** Nearest bar (or beat) to `t` on the piece's musical grid. */
 	snap(t: number, to: 'bar' | 'beat' = 'bar'): number {
 		let best = t;
+		let distance = Infinity;
 		for (const b of this.prepared?.beats ?? [])
-			if ((to === 'beat' || b.bar) && Math.abs(b.time - t) < Math.abs(best - t)) best = b.time;
+			if ((to === 'beat' || b.bar) && Math.abs(b.time - t) < distance) {
+				best = b.time;
+				distance = Math.abs(b.time - t);
+			}
 		return best;
 	}
 
@@ -341,10 +356,15 @@ export class Engine {
 		if (now - this.lastUi > UI_INTERVAL) this.publish(now, t, waiting);
 	}
 
+	private get runStats(): RunStats | null {
+		return (this.keeper ?? this.waitScore)?.stats ?? null;
+	}
+
 	private endRun(t: number) {
-		if (!this.keeper) return;
-		this.keeper.update(t, true);
-		const r = { ...this.keeper.stats };
+		this.keeper?.update(t, true);
+		const stats = this.runStats;
+		if (!stats) return;
+		const r = { ...stats };
 		if (r.hits + r.misses > 0) for (const cb of this.onRun) cb(r);
 	}
 
@@ -377,7 +397,7 @@ export class Engine {
 			playing: this.clock.playing,
 			waiting,
 			keyboardHeight: this.renderer.keyboardHeight,
-			run: this.keeper ? { ...this.keeper.stats } : null
+			run: this.runStats && { ...this.runStats }
 		});
 		if (import.meta.env.DEV) {
 			const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
@@ -424,8 +444,10 @@ export class Engine {
 		}
 		const t = this.clock.time();
 		let fb: Feedback | null = null;
-		if (this.matcher) fb = this.matcher.noteOn(e.pitch, t);
-		else if (this.keeper)
+		if (this.matcher) {
+			fb = this.matcher.noteOn(e.pitch, t);
+			if (fb.kind === 'wrong') this.waitScore?.wrong();
+		} else if (this.keeper)
 			fb = { kind: this.keeper.noteOn(e.pitch, t) === 'wrong' ? 'wrong' : 'hit', pitch: e.pitch };
 		if (fb) this.flashes.set(e.pitch, { kind: fb.kind, until: performance.now() / 1000 + FLASH });
 	}

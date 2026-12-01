@@ -15,6 +15,7 @@
 	import Timeline from '#lib/components/Timeline.svelte';
 	import Toggle from '#lib/components/Toggle.svelte';
 	import { addSection } from '#lib/core/edit.ts';
+	import { exerciseById } from '#lib/core/exercises.ts';
 	import { PART, type Score } from '#lib/core/score.ts';
 	import type { RunStats } from '#lib/core/scoring.ts';
 	import { db, loadScore, saveScore } from '#lib/db.ts';
@@ -35,6 +36,7 @@
 	import { onMount, untrack } from 'svelte';
 
 	const id = page.params.id!;
+	const exercise = exerciseById(id);
 	const engine = new Engine();
 	let host: HTMLDivElement;
 	let score = $state<Score | null>(null);
@@ -53,12 +55,13 @@
 	onMount(() => {
 		let off = () => {};
 		void (async () => {
-			const s = await loadScore(id);
+			const s = exercise?.build() ?? (await loadScore(id));
 			if (!s) return (missing = true);
+			if (exercise) setHands(exercise.hands);
 			score = s;
 			await engine.mount(host);
 			const outOfRange = engine.load(s);
-			const progress = await db.progress.get(id);
+			const progress = exercise ? null : await db.progress.get(id);
 			if (progress && progress.position < engine.prepared!.duration - 1) engine.seek(progress.position);
 			if (outOfRange) toast(t('practice.outOfRange', { n: outOfRange }), 'warning', 6000);
 			const onRun = (r: RunStats) =>
@@ -85,7 +88,8 @@
 		})();
 		return () => {
 			off();
-			void db.progress.put({ scoreId: id, openedAt: Date.now(), position: engine.clock.time() });
+			if (!exercise)
+				void db.progress.put({ scoreId: id, openedAt: Date.now(), position: engine.clock.time() });
 			engine.destroy();
 		};
 	});
@@ -137,7 +141,7 @@
 	{#if missing}
 		<div class="absolute inset-0 flex flex-col items-center justify-center gap-4">
 			<p class="text-muted">{t('common.notFound')}</p>
-			<a class="pill-ghost" href={resolve('/')}>{t('practice.back')}</a>
+			<a class="pill-ghost" href={resolve(exercise ? '/exercises' : '/')}>{t('practice.back')}</a>
 		</div>
 	{/if}
 
@@ -150,7 +154,9 @@
 			<div
 				class="pointer-events-auto flex items-center gap-2 rounded-full border border-border bg-surface/90 p-1 pr-4 shadow-sm backdrop-blur"
 			>
-				<a class="icon-btn" href={resolve('/')} aria-label={t('practice.back')}><Icon name="back" /></a>
+				<a class="icon-btn" href={resolve(exercise ? '/exercises' : '/')} aria-label={t('practice.back')}
+					><Icon name="back" /></a
+				>
 				<Badge title={score.title} size={32} vt="badge-{id}" />
 				<span class="max-w-[40vw] truncate font-semibold">{score.title}</span>
 			</div>
@@ -294,9 +300,11 @@
 							aria-pressed={prefs.repeatRange}
 							aria-label={t('practice.repeat')}><Icon name="restart" size={16} /></button
 						>
-						<button class="pill-ghost h-9" onclick={() => (sectionOpen = true)}
-							>{t('practice.saveSection')}</button
-						>
+						{#if !exercise}
+							<button class="pill-ghost h-9" onclick={() => (sectionOpen = true)}
+								>{t('practice.saveSection')}</button
+							>
+						{/if}
 						<button
 							class="icon-btn size-9"
 							onclick={() => engine.setLoop(null)}

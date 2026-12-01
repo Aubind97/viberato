@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import Level from '#lib/components/Level.svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Badge from '#lib/components/Badge.svelte';
@@ -146,9 +147,7 @@
 							</span>
 						</span>
 						{#if s.difficulty}
-							<span class="font-mono text-xs text-muted"
-								>{'●'.repeat(s.difficulty)}{'○'.repeat(5 - s.difficulty)}</span
-							>
+							<Level level={s.difficulty} max={5} label="{t('piece.difficulty')} {s.difficulty}" />
 						{/if}
 						<Icon name="next" size={18} class="text-muted" />
 					</button>

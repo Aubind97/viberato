@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { PlayNote } from './prepare';
-import { COMBO_STEP, ScoreKeeper } from './scoring';
+import { COMBO_STEP, ScoreKeeper, WAIT_POINTS, WaitScorer } from './scoring';
 
 const note = (start: number, pitch = 60, index = 0): PlayNote => ({
 	index,
@@ -56,6 +56,27 @@ describe('ScoreKeeper', () => {
 		k.noteOn(60, 1);
 		k.update(2.05, true);
 		expect(k.stats).toMatchObject({ hits: 1, misses: 1 });
+	});
+
+	it('wait mode: clean chords build the combo, chords after a mistake score less', () => {
+		const w = new WaitScorer();
+		expect(w.chord(true)).toBe('perfect');
+		expect(w.wrong()).toBe('wrong');
+		expect(w.chord(false)).toBe('ok');
+		expect(w.stats).toMatchObject({
+			score: WAIT_POINTS.clean - WAIT_POINTS.wrong + WAIT_POINTS.fixed,
+			hits: 1,
+			misses: 1,
+			wrong: 1,
+			combo: 0,
+			maxCombo: 1,
+			mastery: 0.5
+		});
+		w.reset();
+		w.wrong();
+		expect(w.stats.score).toBe(0);
+		for (let i = 0; i < COMBO_STEP; i++) w.chord(true);
+		expect(w.stats.multiplier).toBe(2);
 	});
 
 	it('reset starts from the given time', () => {

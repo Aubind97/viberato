@@ -52,12 +52,15 @@ export function chords(prepared: Prepared, o: PracticeOptions): Chord[] {
 export class WaitMatcher {
 	private index = 0;
 	private struck = new Set<number>();
+	/** No wrong note since the current chord became the one awaited. */
+	private clean = true;
 	readonly held = new Set<number>();
 
 	constructor(
 		readonly chords: Chord[],
 		private o: PracticeOptions,
-		private beatSeconds: (t: number) => number
+		private beatSeconds: (t: number) => number,
+		private onChord?: (clean: boolean) => void
 	) {}
 
 	get current(): Chord | undefined {
@@ -68,6 +71,7 @@ export class WaitMatcher {
 		this.index = this.chords.findIndex((c) => c.start >= t - 1e-6);
 		if (this.index < 0) this.index = this.chords.length;
 		this.struck.clear();
+		this.clean = true;
 	}
 
 	noteOn(pitch: number, t: number): Feedback {
@@ -80,6 +84,7 @@ export class WaitMatcher {
 		}
 		if (c && c.pitches.includes(pitch)) return { kind: 'hit', pitch }; // right key, too early: neither counted nor wrong
 		if (this.o.wrongNotes === 'force') this.struck.clear();
+		this.clean = false;
 		return { kind: 'wrong', pitch };
 	}
 
@@ -98,8 +103,10 @@ export class WaitMatcher {
 	update(t: number): number | null {
 		for (let c = this.current; c; c = this.current) {
 			if (this.satisfied(c)) {
+				this.onChord?.(this.clean);
 				this.index++;
 				this.struck.clear();
+				this.clean = true;
 				continue;
 			}
 			return t >= c.start ? c.start : null;

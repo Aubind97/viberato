@@ -5,6 +5,7 @@ export const en = {
 		devices: 'Devices',
 		settings: 'Settings',
 		stats: 'Stats',
+		exercises: 'Exercises',
 		collapse: 'Toggle sidebar'
 	},
 	greeting: { morning: 'Good morning.', afternoon: 'Good afternoon.', evening: 'Good evening.' },
@@ -70,6 +71,17 @@ export const en = {
 		toPiano: 'App piano',
 		toMidi: 'MIDI output',
 		loadingSound: 'Loading piano… {p}%'
+	},
+	exercises: {
+		title: 'Exercises',
+		hint: 'Short drills with finger numbers on every note. Start slow: change the speed from the practice controls.',
+		categories: {
+			fiveFinger: 'Hand position',
+			scales: 'Scales',
+			arpeggios: 'Arpeggios & broken chords',
+			chords: 'Chords'
+		},
+		level: 'Level {n}'
 	},
 	score: {
 		combo: 'combo',
@@ -167,6 +179,8 @@ export const en = {
 		more: 'More',
 		dayTitle: '{min} min on {day}',
 		pieces: 'Most played',
+		exercises: 'Exercises',
+		exercise: 'Exercise',
 		piece: 'Piece',
 		time: 'Time',
 		bestScore: 'Best score',

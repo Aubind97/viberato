@@ -102,10 +102,47 @@ export class ScoreKeeper {
 	}
 
 	private judged(g: Grade | null): Grade {
+		return judge(this.stats, g);
+	}
+}
+
+/** Updates the derived fields after a judgement. */
+function judge(s: RunStats, g: Grade | null): Grade {
+	s.last = g;
+	s.multiplier = Math.min(MAX_MULTIPLIER, 1 + Math.floor(s.combo / COMBO_STEP));
+	s.mastery = s.hits / Math.max(1, s.hits + s.misses);
+	return g as Grade;
+}
+
+export const WAIT_POINTS = { clean: 100, fixed: 40, wrong: 20 } as const;
+
+/**
+ * Wait-mode scoring: no timing, the clock waits for you. A chord played with no wrong note
+ * while it was awaited is clean (a hit); one played after a mistake still scores, but counts against mastery.
+ */
+export class WaitScorer {
+	stats: RunStats = ScoreKeeper.empty();
+
+	reset() {
+		this.stats = ScoreKeeper.empty();
+	}
+
+	wrong(): Grade {
 		const s = this.stats;
-		s.last = g;
-		s.multiplier = Math.min(MAX_MULTIPLIER, 1 + Math.floor(s.combo / COMBO_STEP));
-		s.mastery = s.hits / Math.max(1, s.hits + s.misses);
-		return g as Grade;
+		s.wrong++;
+		s.combo = 0;
+		s.score = Math.max(0, s.score - WAIT_POINTS.wrong);
+		return judge(s, 'wrong');
+	}
+
+	chord(clean: boolean): Grade {
+		const s = this.stats;
+		s.score += (clean ? WAIT_POINTS.clean : WAIT_POINTS.fixed) * s.multiplier;
+		if (clean) {
+			s.hits++;
+			s.combo++;
+			s.maxCombo = Math.max(s.maxCombo, s.combo);
+		} else s.misses++;
+		return judge(s, clean ? 'perfect' : 'ok');
 	}
 }

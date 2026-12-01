@@ -24,8 +24,13 @@
 	let collapsed = $state(false);
 
 	const fullscreen = $derived(/\/(practice|edit|import)(\/|$)/.test(page.url.pathname));
-	const nav: { href: '/' | '/devices' | '/stats' | '/settings'; icon: IconName; label: string }[] = $derived([
+	const nav: {
+		href: '/' | '/exercises' | '/devices' | '/stats' | '/settings';
+		icon: IconName;
+		label: string;
+	}[] = $derived([
 		{ href: '/', icon: 'library', label: t('nav.library') },
+		{ href: '/exercises', icon: 'exercise', label: t('nav.exercises') },
 		{ href: '/devices', icon: 'devices', label: t('nav.devices') },
 		...(account.name ? [{ href: '/stats' as const, icon: 'stats' as const, label: t('nav.stats') }] : []),
 		{ href: '/settings', icon: 'settings', label: t('nav.settings') }
