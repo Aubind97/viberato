@@ -79,4 +79,75 @@ describe('server', () => {
 		expect(await (await s.call('/practice/123')).text()).toBe('<app>');
 		expect(await (await s.call('/..%2f..%2fetc%2fpasswd')).text()).not.toContain('root:');
 	});
+
+	const entry = (id: string, seconds = 60) => ({
+		id,
+		scoreId: 'a',
+		day: '2026-12-01',
+		startedAt: 1,
+		seconds,
+		mode: 'playAlong',
+		speed: 1,
+		score: 1200,
+		maxCombo: 30,
+		mastery: 0.9
+	});
+
+	async function login(s: ReturnType<typeof server>, path: string, name: string, password = 'secret-pw') {
+		const res = await s.call(`/api/${path}`, { method: 'POST', body: JSON.stringify({ name, password }) });
+		const cookie = res.headers.get('set-cookie')?.split(';')[0] ?? '';
+		return { res, cookie };
+	}
+
+	test('signup, login, me, logout', async () => {
+		const s = server();
+		const a = await login(s, 'signup', 'Ann');
+		expect(a.res.status).toBe(200);
+		expect(a.res.headers.get('set-cookie')).toContain('HttpOnly');
+		expect((await login(s, 'signup', 'ann')).res.status).toBe(409);
+		expect((await login(s, 'login', 'Ann', 'wrong-pw')).res.status).toBe(401);
+		expect((await login(s, 'signup', 'Bob', 'short')).res.status).toBe(400);
+
+		const b = await login(s, 'login', 'ann');
+		expect(await (await s.call('/api/me', { headers: { cookie: b.cookie } })).json()).toEqual({
+			name: 'Ann'
+		});
+		await s.call('/api/logout', { method: 'POST', headers: { cookie: b.cookie } });
+		expect((await s.call('/api/me', { headers: { cookie: b.cookie } })).status).toBe(401);
+		expect((await s.call('/api/me', { headers: { cookie: a.cookie } })).status).toBe(200);
+	});
+
+	test('practice is per user, upserted by id, validated', async () => {
+		const s = server();
+		const ann = (await login(s, 'signup', 'Ann')).cookie;
+		const bob = (await login(s, 'signup', 'Bob')).cookie;
+		const put = (cookie: string, entries: unknown[]) =>
+			s.call('/api/practice', { method: 'PUT', headers: { cookie }, body: JSON.stringify({ entries }) });
+		const get = async (cookie: string) =>
+			(await (await s.call('/api/practice', { headers: { cookie } })).json()).entries;
+
+		expect((await put('', [entry('x')])).status).toBe(401);
+		expect((await put(ann, [{ ...entry('x'), day: 'today' }])).status).toBe(400);
+		await put(ann, [entry('x', 60)]);
+		await put(ann, [entry('x', 120)]);
+		await put(bob, [entry('x', 999)]);
+		expect(await get(ann)).toEqual([entry('x', 120)]);
+		expect(await get(bob)).toEqual([]);
+		const bars = [[0, 3, 4]];
+		await put(ann, [{ ...entry('x', 180), bars }]);
+		expect((await get(ann))[0].bars).toEqual(bars);
+		expect((await put(ann, [{ ...entry('x'), bars: [[0, 5, 4]] }])).status).toBe(400);
+		expect((await put(ann, [{ ...entry('x'), bars: [[0, -1, 4]] }])).status).toBe(400);
+
+		const del = (cookie: string, body: unknown) =>
+			s.call('/api/practice', { method: 'DELETE', headers: { cookie }, body: JSON.stringify(body) });
+		await put(ann, [entry('y'), { ...entry('z'), scoreId: 'other' }]);
+		await put(bob, [entry('b')]);
+		expect((await del(ann, {})).status).toBe(400);
+		await del(ann, { ids: ['y', 'b'] });
+		expect((await get(ann)).map((e: { id: string }) => e.id).sort()).toEqual(['x', 'z']);
+		expect(await get(bob)).toHaveLength(1);
+		await del(ann, { scoreId: entry('x').scoreId });
+		expect((await get(ann)).map((e: { id: string }) => e.id)).toEqual(['z']);
+	});
 });

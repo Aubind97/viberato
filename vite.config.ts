@@ -20,6 +20,8 @@ export default defineConfig(({ command, isPreview }) => ({
 		rules: { 'vite-plus/prefer-vite-plus-imports': 'error' },
 		options: { typeAware: true, typeCheck: true }
 	},
+	// Set by `bun run dev` (scripts/dev.ts); without it the app runs API-less, like on GitHub Pages.
+	server: process.env.API_PROXY ? { proxy: { '/api': process.env.API_PROXY } } : {},
 	plugins: lazyPlugins(() => [
 		tailwindcss(),
 		sveltekit({

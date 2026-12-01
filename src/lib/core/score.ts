@@ -13,6 +13,8 @@ export interface Note {
 	velocity: number; // 0..127
 	part: number;
 	track: number;
+	/** 1 (thumb)–5; only generated exercises carry it, it is not stored. */
+	finger?: number;
 }
 
 export interface Control {

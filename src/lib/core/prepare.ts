@@ -10,6 +10,7 @@ export interface PlayNote {
 	pitch: number;
 	velocity: number;
 	part: number;
+	finger?: number;
 }
 
 export interface Pedal {
@@ -72,7 +73,8 @@ export function prepare(score: Score): Prepared {
 				soundEnd: end,
 				pitch: n.pitch,
 				velocity: n.velocity,
-				part: n.part
+				part: n.part,
+				finger: n.finger
 			};
 		})
 		.sort((a, b) => a.start - b.start || a.pitch - b.pitch);

@@ -107,6 +107,25 @@ describe('wait matcher', () => {
 		expect(m.current?.pitches).toEqual([67]);
 	});
 
+	it('reports each completed chord, clean unless a wrong note was played while it was awaited', () => {
+		const p = prepare(notes);
+		const op = opts();
+		const done: boolean[] = [];
+		const m = new WaitMatcher(
+			chords(p, op),
+			op,
+			() => 1,
+			(clean) => done.push(clean)
+		);
+		m.noteOn(60, 1);
+		m.noteOn(64, 1);
+		m.update(1);
+		m.noteOn(65, 2);
+		m.noteOn(67, 2);
+		m.update(2);
+		expect(done).toEqual([true, false]);
+	});
+
 	it('accepts early presses inside the window so time never stops', () => {
 		const m = make();
 		m.noteOn(60, 0.6);

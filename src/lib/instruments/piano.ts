@@ -31,4 +31,5 @@ export function keyLayout([lo, hi]: [number, number], width: number): KeyRect[] 
 }
 
 const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+export const pitchClassName = (pitch: number) => NAMES[pitch % 12];
 export const noteName = (pitch: number) => `${NAMES[pitch % 12]}${Math.floor(pitch / 12) - 1}`;

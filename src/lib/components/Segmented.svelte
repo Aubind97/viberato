@@ -24,16 +24,16 @@
 		type="single"
 		bind:value={() => value, (v) => v && (value = v as T)}
 		aria-label={label}
-		class="flex rounded-full bg-surface-2 p-1 {options.some((o) => o.icon) ? 'rounded-2xl' : ''}"
+		class="flex bg-surface-2 p-1 {options.some((o) => o.icon) ? 'rounded-2xl' : 'rounded-full'}"
 	>
 		{#each options as o (o.value)}
 			<ToggleGroup.Item
 				value={o.value}
-				class="flex flex-1 items-center justify-center gap-0.5 rounded-full px-2 font-semibold whitespace-nowrap text-muted transition-colors data-[state=on]:bg-surface data-[state=on]:text-ink data-[state=on]:shadow-sm {o.icon
+				class="flex flex-1 items-center justify-center gap-0.5 px-2 font-semibold whitespace-nowrap text-muted transition-colors data-[state=on]:bg-surface data-[state=on]:text-ink data-[state=on]:shadow-sm {o.icon
 					? 'h-12 flex-col rounded-xl text-[11px]'
 					: size === 'sm'
-						? 'h-8 text-xs'
-						: 'h-9 text-sm'}"
+						? 'h-8 rounded-full text-xs'
+						: 'h-9 rounded-full text-sm'}"
 			>
 				{#if o.icon}<Icon name={o.icon} size={18} />{/if}{o.label}
 			</ToggleGroup.Item>

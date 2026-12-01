@@ -9,7 +9,7 @@ import { toast } from './toasts.svelte';
 export const sync = $state({ enabled: false, failing: false, lastSync: 0 });
 
 const INTERVAL = 10_000;
-const api = (path: string) => `${resolve('/')}api/${path}`;
+export const api = (path: string) => `${resolve('/')}api/${path}`;
 
 interface SyncState {
 	cursor: number;
