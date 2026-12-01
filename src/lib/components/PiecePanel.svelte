@@ -112,15 +112,15 @@
 					</DropdownMenu.Content>
 				</DropdownMenu.Portal>
 			</DropdownMenu.Root>
+			<button
+				class="icon-btn hover:bg-danger/10 hover:text-danger"
+				onclick={() => (confirmDelete = true)}
+				aria-label={t('piece.delete')}
+				title={t('piece.delete')}><Icon name="trash" size={18} /></button
+			>
 		</div>
 
 		<div class="mt-6 px-6"><PieceForm {score} onchange={changed} /></div>
-
-		<div class="mt-auto p-6">
-			<button class="pill w-full text-danger hover:bg-danger/10" onclick={() => (confirmDelete = true)}>
-				<Icon name="trash" size={16} />{t('piece.delete')}
-			</button>
-		</div>
 
 		<Modal bind:open={confirmDelete} title={t('piece.delete')}>
 			<p class="text-muted">{t('piece.deleteConfirm', { title: score.title })}</p>
