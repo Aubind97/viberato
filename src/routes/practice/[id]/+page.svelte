@@ -273,22 +273,23 @@
 						<Popover.Portal>
 							<Popover.Content class="z-50 w-80 card p-4 shadow-lg" sideOffset={8}>
 								<Range label={t('practice.speed')} bind:value={prefs.speed} min={0.1} max={1.5} step={0.05} />
-								<Range
-									label={t('practice.zoom')}
-									bind:value={
-										() => prefs.secondsPerScreen,
-										(v) => (prefs.secondsPerScreen = engine.secondsPerScreen = v)
-									}
-									min={1.5}
-									max={8}
-									step={0.5}
-									format={(v) => `${v}s`}
-								/>
+								{#if prefs.view === 'falling'}
+									<Range
+										label={t('practice.zoom')}
+										bind:value={
+											() => prefs.secondsPerScreen,
+											(v) => (prefs.secondsPerScreen = engine.secondsPerScreen = v)
+										}
+										min={1.5}
+										max={8}
+										step={0.5}
+										format={(v) => `${v}s`}
+									/>
+								{:else}
+									<Toggle label={t('settings.timeSpacing')} bind:checked={prefs.timeSpacing} />
+								{/if}
 								{#if prefs.view === 'mixed'}
 									<Range label={t('practice.notesOpacity')} bind:value={prefs.notesOpacity} min={0.1} />
-								{/if}
-								{#if prefs.view !== 'falling'}
-									<Toggle label={t('settings.timeSpacing')} bind:checked={prefs.timeSpacing} />
 								{/if}
 							</Popover.Content>
 						</Popover.Portal>

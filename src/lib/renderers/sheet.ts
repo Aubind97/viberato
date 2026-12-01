@@ -17,7 +17,7 @@ import {
 	type StemmableNote
 } from 'vexflow/bravura';
 import { notation, type Measure, type Notation, type NoteEvent } from '../core/notation';
-import type { Prepared } from '../core/prepare';
+import type { PlayNote, Prepared } from '../core/prepare';
 import type { Frame, Renderer } from '../core/renderer';
 import { PART, type Score } from '../core/score';
 import { reportError } from '../log';
@@ -33,6 +33,10 @@ const MARGIN = 30;
 /** y of a stave's top and bottom line, relative to the stave's y. */
 const LINES = [new Stave(0, 0, 10).getYForLine(0), new Stave(0, 0, 10).getYForLine(4)] as const;
 const CURSOR_PAD = 12;
+/** Time spacing: room a note head and its accidental need before the next onset. */
+const MIN_GAP = 28;
+// Note heads land 18 past their pinned x (Stave.padding 12, plus 6 in the map), so a line's end must too.
+const TAIL = 22;
 
 interface Drawn {
 	ev: NoteEvent;
@@ -82,7 +86,6 @@ function svgEl(tag: string, attrs: Record<string, string | number>, text?: strin
 
 const timeSig = (m: Measure) => `${m.numerator}/${m.denominator}`;
 const newTime = (n: Notation, i: number) => i === 0 || timeSig(n.measures[i - 1]) !== timeSig(n.measures[i]);
-const tickOf = (m: Measure) => m.tick;
 
 function makeNote(ev: NoteEvent, staff: 0 | 1, voice: number, voices: number): StemmableNote {
 	const duration = ev.duration;
@@ -144,6 +147,11 @@ function buildMeasure(m: Measure, key: string): BuiltMeasure {
 	return { voices, beams, drawn };
 }
 
+function shortestGap(m: Measure, sec: (tick: number) => number) {
+	const ticks = [...new Set(m.staves.flat(2).map((e) => e.tick)), m.tick + m.ticks].sort((a, b) => a - b);
+	return Math.min(...ticks.slice(1).map((t, i) => sec(t) - sec(ticks[i])));
+}
+
 function minWidth(m: Measure, key: string) {
 	const { voices } = buildMeasure(m, key);
 	const all = voices.flat();
@@ -174,10 +182,7 @@ interface Line {
 	place?: (tick: number, noteStartX: number) => number;
 }
 
-/**
- * Draws measures side by side on one grand staff at `y`, and records each event's
- * note-head x in `map` and each note index's elements in `byIndex`.
- */
+/** Draws measures side by side on one grand staff at `y`, and maps time to note-head x. */
 function drawSystem(
 	ctx: RenderContext,
 	n: Notation,
@@ -241,7 +246,7 @@ function drawSystem(
 		}
 	const last = placed.at(-1)!;
 	const lastM = n.measures[last.index];
-	map.add(toSeconds(tickOf(lastM) + lastM.ticks), last.x + last.width - 4);
+	map.add(toSeconds(lastM.tick + lastM.ticks), last.x + last.width - 4);
 	return { drawn, map };
 }
 
@@ -346,11 +351,12 @@ abstract class StaffRenderer implements Renderer {
 	protected abstract frame(f: Frame): void;
 }
 
-/** A printed-score view: grand-staff systems wrapped to the width, a cursor, and page turns. */
+/** A printed-score view: grand-staff systems wrapped to the width, with a cursor on the current one. */
 export class SheetRenderer extends StaffRenderer {
 	protected systems: { y: number; t0: number; map: XMap; drawn: Drawn[] }[] = [];
 	protected page!: HTMLElement;
 	private cursor!: HTMLElement;
+	private cursorHeight = '';
 	private current = -1;
 
 	protected layout() {
@@ -374,16 +380,15 @@ export class SheetRenderer extends StaffRenderer {
 			return { y, t0: this.seconds(n.measures[l.placed[0].index].tick), map: s.map, drawn: s.drawn };
 		});
 		this.byIndex = indexElements(this.systems.flatMap((s) => s.drawn));
-		// Lines narrower than the screen (time spacing, short pieces) sit in the middle.
 		const box = host.querySelector('svg')!.getBBox();
 		this.page.style.left = `${Math.max(0, w / 2 - (box.x + box.width / 2) * this.scale)}px`;
 		this.cursor = document.createElement('div');
 		this.cursor.className = 'staff-cursor';
 		this.page.append(this.cursor);
+		this.cursorHeight = '';
 		this.current = -1;
 	}
 
-	/** Bars wrapped by their printed width, then each full line justified. */
 	private printedLines(width: number, mins: number[]): Line[] {
 		const n = this.n!;
 		const lines: Placed[][] = [];
@@ -424,34 +429,47 @@ export class SheetRenderer extends StaffRenderer {
 	/** One px-per-second for the whole piece, so the cursor moves at a constant speed. */
 	private timeLines(width: number, mins: number[]): Line[] {
 		const n = this.n!;
-		const span = (m: Measure) => this.seconds(m.tick + m.ticks) - this.seconds(m.tick);
+		const sec = this.seconds;
+		const span = (m: Measure) => sec(m.tick + m.ticks) - sec(m.tick);
+		const end = (i: number) => n.measures[i].tick + n.measures[i].ticks;
 		const right = MARGIN + width - 10;
-		// From a barline to its bar's first note.
-		const pad = new Stave(0, 0, 100).getNoteStartX() + 4;
-		const left = (i: number) => MARGIN + headerWidth(n.measures[i], n.key, true, newTime(n, i)) + 4;
-		// The densest bar sets the scale, unless that would push the longest bar off a line.
-		const pps = Math.min(
-			Math.max(...n.measures.map((m, i) => mins[i] / span(m))),
-			(right - left(0)) / Math.max(...n.measures.map(span))
+		const barToNote = new Stave(0, 0, 100).getNoteStartX() + 4;
+		const timeWidth = (i: number) =>
+			headerWidth(n.measures[i], n.key, false, true) - headerWidth(n.measures[i], n.key, false, false);
+		const pps = Math.max(
+			...n.measures.map((m, i) => Math.max(mins[i] / span(m), MIN_GAP / shortestGap(m, sec)))
 		);
 		const lines: Line[] = [];
 		for (let i = 0; i < n.measures.length;) {
-			const t0 = this.seconds(n.measures[i].tick);
-			const x0 = left(i);
-			const xAt = (tick: number) => x0 + (this.seconds(tick) - t0) * pps;
-			const end = (m: Measure) => xAt(m.tick + m.ticks);
+			const t0 = sec(n.measures[i].tick);
+			const x0 = MARGIN + headerWidth(n.measures[i], n.key, true, newTime(n, i)) + 4;
+			// Only a bar longer than a whole line is squeezed, and it gets that line to itself.
+			const k = Math.min(pps, (right - TAIL - x0) / span(n.measures[i]));
+			const xAt = (tick: number, shift: number) => x0 + (sec(tick) - t0) * k + shift;
+			const starts: number[] = [];
+			const shifts: number[] = [];
 			const placed: Placed[] = [];
-			// A time signature only fits at a line start, so a change starts a new line.
+			let shift = 0;
 			do {
 				const m = n.measures[i];
-				const x = placed.length ? xAt(m.tick) - pad : MARGIN;
-				placed.push({ index: i, x, width: end(m) - pad - x, clef: !placed.length, time: newTime(n, i) });
+				const time = newTime(n, i);
+				const x = placed.length ? xAt(m.tick, shift) - barToNote : MARGIN;
+				// A mid-line time signature pushes the rest of the line right by its width.
+				if (placed.length && time) shift += timeWidth(i);
+				starts.push(m.tick);
+				shifts.push(shift);
+				placed.push({ index: i, x, width: xAt(end(i), shift) - barToNote - x, clef: !placed.length, time });
 				i++;
-			} while (i < n.measures.length && !newTime(n, i) && end(n.measures[i]) + 10 <= right);
-			// Keeps the line's end on the same time → x slope as its notes.
+			} while (
+				i < n.measures.length &&
+				xAt(end(i), shift + (newTime(n, i) ? timeWidth(i) : 0)) + TAIL <= right
+			);
 			const last = placed.at(-1)!;
-			last.width = end(n.measures[last.index]) + 10 - last.x;
-			lines.push({ placed, place: (tick, start) => xAt(tick) - start });
+			last.width = xAt(end(last.index), shift) + TAIL - last.x;
+			lines.push({
+				placed,
+				place: (tick, start) => xAt(tick, shifts[starts.findLastIndex((t) => t <= tick)]) - start
+			});
 		}
 		return lines;
 	}
@@ -471,28 +489,32 @@ export class SheetRenderer extends StaffRenderer {
 		const top = sys.y + first - CURSOR_PAD + (both || f.dimParts.includes(PART.left) ? 0 : STAFF_GAP);
 		const bottom = sys.y + last + CURSOR_PAD + (both || f.dimParts.includes(PART.right) ? STAFF_GAP : 0);
 		const x = sys.map.at(f.time) * this.scale;
-		this.cursor.style.height = `${(bottom - top) * this.scale}px`;
+		const height = `${(bottom - top) * this.scale}px`;
+		if (height !== this.cursorHeight) this.cursor.style.height = this.cursorHeight = height;
 		this.cursor.style.transform = `translate(${x - 8}px, ${top * this.scale}px)`;
 	}
 }
 
-/** The sheet view with a duration bar and note name behind each note. */
 export class MixedRenderer extends SheetRenderer {
+	private look = '';
+
 	protected layout() {
 		super.layout();
-		const p = this.prepared!;
+		this.look = '';
+		const notes = new Map(this.prepared!.notes.map((pn) => [pn.index, pn]));
 		const bars = svgEl('g', { class: 'staff-bars' });
 		this.page.querySelector('svg')!.prepend(bars);
-		for (const { map, drawn } of this.systems)
+		const held = new Map<string, PlayNote>();
+		for (const { t0, map, drawn } of this.systems) {
+			const continued = new Set<PlayNote>();
 			for (const d of drawn) {
 				if (d.ev.rest || !(d.note instanceof StaveNote)) continue;
 				const ys = d.note.getYs();
-				d.ev.indices.forEach((index) => {
-					const pn = p.notes.find((x) => x.index === index);
-					const k = d.ev.pitches.indexOf(pn?.pitch ?? -1);
-					if (!pn || k < 0) return;
-					// The map clamps to the system end, so a note held past a line break is cut there.
-					const x0 = map.at(pn.start);
+				const bar = (pn: PlayNote, from: number) => {
+					const k = d.ev.pitches.indexOf(pn.pitch);
+					if (k < 0) return;
+					// The map clamps to the line's end, so a note held past it is cut there.
+					const x0 = map.at(from);
 					const width = Math.max(8, map.at(pn.end) - x0);
 					const hand = pn.part === PART.left ? 'left' : 'right';
 					bars.append(
@@ -506,12 +528,30 @@ export class MixedRenderer extends SheetRenderer {
 								noteName(d.ev.keys[k])
 							)
 						);
-				});
+				};
+				for (const index of d.ev.indices) {
+					const pn = notes.get(index);
+					if (!pn) continue;
+					held.set(`${d.staff}/${d.voice}/${pn.pitch}`, pn);
+					bar(pn, pn.start);
+				}
+				// Tied continuations carry no indices; one that opens a line restarts its note's bar there.
+				if (!d.ev.indices.length)
+					for (const pitch of d.ev.pitches) {
+						const pn = held.get(`${d.staff}/${d.voice}/${pitch}`);
+						if (!pn || pn.start >= t0 - 1e-6 || pn.end <= t0 || continued.has(pn)) continue;
+						continued.add(pn);
+						bar(pn, t0);
+					}
 			}
+		}
 	}
 
 	protected frame(f: Frame) {
 		super.frame(f);
+		const look = `${f.notesOpacity}/${f.showNoteNames}`;
+		if (look === this.look) return;
+		this.look = look;
 		this.page.style.setProperty('--notes-opacity', String(f.notesOpacity));
 		this.page.classList.toggle('no-names', !f.showNoteNames);
 	}
