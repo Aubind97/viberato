@@ -112,6 +112,27 @@
 		};
 	});
 
+	// Keep the screen on; the browser drops the lock whenever the tab is hidden, so take it again on return.
+	$effect(() => {
+		if (!('wakeLock' in navigator)) return;
+		let lock: WakeLockSentinel | null = null;
+		let gone = false;
+		const acquire = () => {
+			if (document.visibilityState !== 'visible') return;
+			navigator.wakeLock
+				.request('screen')
+				.then((l) => (gone ? void l.release() : (lock = l)))
+				.catch(() => {});
+		};
+		acquire();
+		document.addEventListener('visibilitychange', acquire);
+		return () => {
+			gone = true;
+			document.removeEventListener('visibilitychange', acquire);
+			void lock?.release();
+		};
+	});
+
 	// Re-apply practice options whenever a preference changes.
 	$effect(() => {
 		void [prefs.mode, prefs.parts, prefs.sensitivity, prefs.wrongNotes, prefs.speed];
