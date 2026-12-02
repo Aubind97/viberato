@@ -114,3 +114,35 @@ export class WaitMatcher {
 		return null;
 	}
 }
+
+/**
+ * Note-offs for the notes the app plays on a MIDI keyboard. The keyboard has one voice per key,
+ * so an app note-off would cut the player's own note on that key; those are dropped.
+ */
+export class NoteOffs {
+	private due = new Map<number, number>();
+
+	add(pitch: number, at: number) {
+		this.due.set(pitch, Math.max(this.due.get(pitch) ?? 0, at));
+	}
+
+	/** The player pressed `pitch`: their key release ends the sound now. */
+	take(pitch: number) {
+		this.due.delete(pitch);
+	}
+
+	clear() {
+		this.due.clear();
+	}
+
+	/** Removes and returns the pitches due by `now`, skipping those the player holds. */
+	flush(now: number, held: Set<number>): number[] {
+		const out: number[] = [];
+		for (const [pitch, at] of this.due) {
+			if (at > now) continue;
+			this.due.delete(pitch);
+			if (!held.has(pitch)) out.push(pitch);
+		}
+		return out;
+	}
+}

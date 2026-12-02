@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import { Clock } from './clock';
 import { encodeControls, encodeNotes } from './codec';
 import { parseLibraryFile, planMerge, toLibraryFile, type StoredScore } from './library';
-import { WaitMatcher, chords, type PracticeOptions } from './practice';
+import { NoteOffs, WaitMatcher, chords, type PracticeOptions } from './practice';
 import { prepare } from './prepare';
 import { CC, PART, SCHEMA_VERSION, type Note, type Score } from './score';
 
@@ -212,5 +212,25 @@ describe('library', () => {
 		expect(plan.updated.map((s) => s.id)).toEqual(['a']);
 		expect(plan.skipped.map((s) => s.id)).toEqual(['b']);
 		expect(plan.added.map((s) => s.id)).toEqual(['c']);
+	});
+});
+
+describe('NoteOffs', () => {
+	it('sends due note-offs, except on keys the player holds or pressed', () => {
+		const offs = new NoteOffs();
+		offs.add(60, 100);
+		offs.add(62, 100);
+		offs.add(64, 100);
+		offs.add(65, 300);
+		offs.take(64);
+		expect(offs.flush(200, new Set([62]))).toEqual([60]);
+		expect(offs.flush(400, new Set())).toEqual([65]);
+	});
+
+	it('keeps the latest note-off when the app replays a key', () => {
+		const offs = new NoteOffs();
+		offs.add(60, 300);
+		offs.add(60, 100);
+		expect(offs.flush(200, new Set())).toEqual([]);
 	});
 });
