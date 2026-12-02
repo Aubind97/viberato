@@ -3,6 +3,7 @@ import { audio, ensureAudio } from './audio.svelte';
 import { Clock } from './core/clock';
 import { inputs, type InputEvent } from './core/input';
 import {
+	NoteOffs,
 	SENSITIVITY,
 	WaitMatcher,
 	chords,
@@ -67,6 +68,7 @@ export class Engine {
 	private flashes = new Map<number, { kind: Feedback['kind']; until: number }>();
 	private keys = new Map<number, KeyState>();
 	private sounding = new Map<number, StopFn>();
+	private midiOffs = new NoteOffs();
 	private pedalDown = false;
 	private lastSource: string | null = null; // the input being played on
 	private pendingRelease = new Set<number>();
@@ -270,6 +272,7 @@ export class Engine {
 	private silence() {
 		audio.stopAll();
 		midiOutput()?.sendAllNotesOff();
+		this.midiOffs.clear();
 	}
 
 	private autoplays(n: PlayNote, o: PracticeOptions) {
@@ -301,12 +304,11 @@ export class Engine {
 			const duration = (n.soundEnd - n.start) / speed;
 			if (prefs.autoToPiano || !auto) audio.play(n.pitch, velocity, delay, duration);
 			// ponytail: MIDI out gets pedal-extended durations instead of CC64 events; send CCs if a real piano sounds off.
-			if (auto && out)
-				out.playNote(n.pitch, {
-					rawAttack: Math.max(1, Math.round(velocity)),
-					duration: duration * 1000,
-					time: performance.now() + delay * 1000
-				});
+			if (auto && out) {
+				const at = performance.now() + delay * 1000;
+				out.sendNoteOn(n.pitch, { rawAttack: Math.max(1, Math.round(velocity)), time: at });
+				this.midiOffs.add(n.pitch, at + duration * 1000);
+			}
 		}
 	}
 
@@ -362,6 +364,8 @@ export class Engine {
 			this.countInClicks(t);
 			this.schedule(t);
 		}
+		const offs = this.midiOffs.flush(performance.now(), this.held);
+		if (offs.length) midiOutput()?.sendNoteOff(offs);
 
 		const expected = this.computeKeys(t, waiting);
 		const view = this.listenOnly ? 'falling' : prefs.view;
@@ -476,6 +480,7 @@ export class Engine {
 			return;
 		}
 		this.held.add(e.pitch);
+		this.midiOffs.take(e.pitch);
 		this.lastSource = e.source;
 		if (playMyNotes(e.source)) {
 			void ensureAudio();
